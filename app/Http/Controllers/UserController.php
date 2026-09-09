@@ -20,13 +20,14 @@ class UserController extends Controller
             return $next($request);
         });
     }
+
     /**
      * Display a listing of the resource.
      */
     public function index()
     {
-        $totalData = User::where('user_type',2)->latest()->get();
-        return view('admin.users.index',compact('totalData'));
+        $totalData = User::where('user_type', 2)->latest()->get();
+        return view('admin.users.index', compact('totalData'));
     }
 
     /**
@@ -47,9 +48,9 @@ class UserController extends Controller
             'email' => 'required|email|unique:users',
             'password' => 'required',
         ]);
-        $requestData = $request->all();
-        $requestData['password'] = Hash::make($requestData['password']);
-        $user = User::create($requestData);
+        $requestData = $request->only(['name', 'email', 'password']);
+        $requestData['user_type'] = 2;
+        User::create($requestData);
         return redirect()->route('user.index');
     }
 
@@ -67,7 +68,7 @@ class UserController extends Controller
     public function edit($id)
     {
         $edit = User::find($id);
-        return view('admin.users.update',compact('edit'));
+        return view('admin.users.update', compact('edit'));
     }
 
     /**
@@ -79,12 +80,10 @@ class UserController extends Controller
             'name' => 'required',
             'email' => 'required|email|unique:users,email,' . $id,
         ]);
-        $requestData = $request->all();
         $user = User::find($id);
-        if ($requestData['password']) {
-            $requestData['password'] =  Hash::make($requestData['password']);
-        }else{
-            $requestData['password'] =  $user->password;
+        $requestData = $request->only(['name', 'email']);
+        if ($request->filled('password')) {
+            $requestData['password'] = $request->password;
         }
         $user->update($requestData);
         return redirect()->route('user.index');

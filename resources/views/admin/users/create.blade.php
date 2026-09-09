@@ -9,14 +9,14 @@
                         <div class="row">
                             <div class="col-lg-6">
                                 <div class="dashboard_header_title">
-                                    <h3>Add Cash</h3>
+                                    <h3>Add User</h3>
                                 </div>
                             </div>
                             <div class="col-lg-6">
                                 <div class="dashboard_breadcam text-end">
                                     <p>
                                         <a href="{{ url('dashboard') }}">Dashboard</a>
-                                        <i class="fas fa-caret-right"></i> Add Cash
+                                        <i class="fas fa-caret-right"></i> Add User
                                     </p>
                                 </div>
                             </div>
@@ -78,7 +78,6 @@
             $('.error-message').hide();
             $('#UserForm').submit(function(e) {
                 e.preventDefault();
-                console.log(123123123);
                 var password = $('#password').val();
                 var confirmPassword = $('#confirm_password').val();
 

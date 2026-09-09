@@ -27,6 +27,7 @@
           $assetsOpen = request()->is('assets*');
           $businessOpen = request()->is('business-expenses*');
           $cashOpen = request()->is('cash*');
+          $usersOpen = request()->is('user*');
           $reportOpen = request()->is('report*');
         @endphp
 
@@ -239,7 +240,40 @@
           @endif
         @endif
 
+        {{-- Shipment report available to every logged-in user --}}
+        @unless($isAdmin)
+          <li>
+            <a href="{{ route('report.shipment') }}" aria-expanded="false" class="{{ request()->is('report/shipment*') ? 'active' : '' }}">
+              <div class="icon_menu">
+                <img src="{{ asset('admin-assets/img/menu-icon/19.svg') }}" alt />
+              </div>
+              <span>Shipment Report</span>
+            </a>
+          </li>
+        @endunless
+
         @if($isAdmin)
+          <li class="{{ $usersOpen ? 'mm-active' : '' }}">
+            <a class="has-arrow" href="#" aria-expanded="{{ $usersOpen ? 'true' : 'false' }}">
+              <div class="icon_menu">
+                <img src="{{ asset('admin-assets/img/menu-icon/18.svg') }}" alt />
+              </div>
+              <span>Users</span>
+            </a>
+            <ul class="mm-collapse {{ $usersOpen ? 'mm-show' : '' }}">
+              <li>
+                <a href="{{ route('user.index') }}" class="{{ request()->is('user') || request()->is('user/*/edit') ? 'active' : '' }}">
+                  Users
+                </a>
+              </li>
+              <li>
+                <a href="{{ route('user.create') }}" class="{{ request()->is('user/create') ? 'active' : '' }}">
+                  Add User
+                </a>
+              </li>
+            </ul>
+          </li>
+
           <li class="{{ $reportOpen ? 'mm-active' : '' }}">
             <a class="has-arrow" href="#" aria-expanded="{{ $reportOpen ? 'true' : 'false' }}">
               <div class="icon_menu">
