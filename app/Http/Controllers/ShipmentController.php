@@ -251,6 +251,7 @@ class ShipmentController extends Controller
         $year = (int) $request->query('year', now()->year);
         $fromDate = $request->query('from_date');
         $toDate = $request->query('to_date');
+        $shipmentNumber = trim((string) $request->query('shipment_number', ''));
 
         if ($month < 1 || $month > 12) {
             $month = now()->month;
@@ -272,7 +273,7 @@ class ShipmentController extends Controller
             }
             $hasRange = true;
             $rangeLabel = $start->format('d M Y') . ' - ' . $end->format('d M Y');
-        } elseif ($filterMode === 'month' && ($request->filled('month') || $request->filled('filter_mode'))) {
+        } elseif ($filterMode === 'month' && ($request->filled('month') || $request->filled('filter_mode') || $request->filled('shipment_number'))) {
             $start = Carbon::create($year, $month, 1)->startOfMonth();
             $end = (clone $start)->endOfMonth();
             $fromDate = $start->toDateString();
@@ -285,6 +286,13 @@ class ShipmentController extends Controller
             $hasRange = true;
             $rangeLabel = $start->format('d M Y') . ' - ' . $end->format('d M Y');
             $filterMode = 'range';
+        } elseif ($shipmentNumber !== '') {
+            $hasRange = true;
+            $rangeLabel = 'Shipment: ' . $shipmentNumber;
+        }
+
+        if ($hasRange && $shipmentNumber !== '' && $rangeLabel && !str_contains($rangeLabel, 'Shipment:')) {
+            $rangeLabel .= ' | Shipment: ' . $shipmentNumber;
         }
 
         $shipments = collect();
@@ -295,9 +303,18 @@ class ShipmentController extends Controller
         $customerCount = 0;
 
         if ($hasRange) {
-            $shipments = Shipment::with(['customer', 'sales'])
-                ->whereDate('shipment_date', '>=', $fromDate)
-                ->whereDate('shipment_date', '<=', $toDate)
+            $query = Shipment::with(['customer', 'sales']);
+
+            if ($fromDate && $toDate) {
+                $query->whereDate('shipment_date', '>=', $fromDate)
+                    ->whereDate('shipment_date', '<=', $toDate);
+            }
+
+            if ($shipmentNumber !== '') {
+                $query->where('shipment_number', $shipmentNumber);
+            }
+
+            $shipments = $query
                 ->orderBy('shipment_date', 'asc')
                 ->orderBy('id', 'asc')
                 ->get();
@@ -315,6 +332,27 @@ class ShipmentController extends Controller
 
         $years = collect(range(now()->year - 5, now()->year + 1))->reverse()->values();
 
+        $shipmentNumbersQuery = Shipment::query()
+            ->select('shipment_number')
+            ->whereNotNull('shipment_number')
+            ->where('shipment_number', '!=', '');
+
+        if ($fromDate && $toDate) {
+            $shipmentNumbersQuery
+                ->whereDate('shipment_date', '>=', $fromDate)
+                ->whereDate('shipment_date', '<=', $toDate);
+        }
+
+        $shipmentNumbers = $shipmentNumbersQuery
+            ->distinct()
+            ->orderBy('shipment_number')
+            ->pluck('shipment_number')
+            ->values();
+
+        if ($shipmentNumber !== '' && !$shipmentNumbers->contains($shipmentNumber)) {
+            $shipmentNumbers = $shipmentNumbers->prepend($shipmentNumber)->unique()->values();
+        }
+
         return compact(
             'filterMode',
             'month',
@@ -322,6 +360,8 @@ class ShipmentController extends Controller
             'years',
             'fromDate',
             'toDate',
+            'shipmentNumber',
+            'shipmentNumbers',
             'hasRange',
             'rangeLabel',
             'shipments',

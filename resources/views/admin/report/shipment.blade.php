@@ -59,6 +59,18 @@
                                 <input type="date" name="to_date" id="to_date" class="form-control" value="{{ $toDate }}">
                             </div>
 
+                            <div class="col-md-3">
+                                <label class="form-label" for="shipment_number">Shipment Number</label>
+                                <select name="shipment_number" id="shipment_number" class="form-control">
+                                    <option value="">All Shipments</option>
+                                    @foreach (($shipmentNumbers ?? collect()) as $number)
+                                        <option value="{{ $number }}" {{ ($shipmentNumber ?? '') === (string) $number ? 'selected' : '' }}>
+                                            {{ $number }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
                             <div class="col-md-2">
                                 <button type="submit" class="btn btn-primary w-100">Report</button>
                             </div>

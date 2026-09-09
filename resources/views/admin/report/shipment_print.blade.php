@@ -128,10 +128,33 @@
             font-size: 14px;
             padding: 10px;
         }
+        .shipment-highlight {
+            margin: 0 0 18px;
+            padding: 14px 16px;
+            background: #2c2a26;
+            color: #fff;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .shipment-highlight span {
+            display: block;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            opacity: .85;
+            margin-bottom: 4px;
+        }
+        .shipment-highlight strong {
+            display: block;
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: .02em;
+            line-height: 1.2;
+        }
         @media print {
             .toolbar { display: none !important; }
             body { padding: 0; }
-            .box, th, .section-title, .shipment-list {
+            .box, th, .section-title, .shipment-list, .shipment-highlight {
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
@@ -162,6 +185,13 @@
     <div class="sheet">
         <h1>Darzi Shop — Shipment Report</h1>
         <div class="sub">Period: {{ $rangeLabel }} | Generated: {{ now()->format('d M Y, h:i A') }}</div>
+
+        @if(!empty($shipmentNumber))
+            <div class="shipment-highlight">
+                <span>Shipment Number</span>
+                <strong>{{ $shipmentNumber }}</strong>
+            </div>
+        @endif
 
         <div class="boxes">
             <div class="box">
