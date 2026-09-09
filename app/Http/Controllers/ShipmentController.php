@@ -96,9 +96,10 @@ class ShipmentController extends Controller
     {
         $edit = Shipment::with('sales')->findOrFail($id);
         $customers = Customer::orderBy('name')->get();
-        $selectedSaleIds = $edit->sales->pluck('id')->all();
+        $selectedSales = $edit->sales;
+        $selectedSaleIds = $selectedSales->pluck('id')->all();
 
-        return view('admin.shipments.update', compact('edit', 'customers', 'selectedSaleIds'));
+        return view('admin.shipments.update', compact('edit', 'customers', 'selectedSaleIds', 'selectedSales'));
     }
 
     public function update(Request $request, $id)
@@ -147,12 +148,21 @@ class ShipmentController extends Controller
             $status = 'all';
         }
 
-        $assignedSaleIds = DB::table('shipment_sale')
-            ->when($excludeShipmentId, function ($q) use ($excludeShipmentId) {
-                $q->where('shipment_id', '!=', $excludeShipmentId);
-            })
-            ->pluck('sale_id')
-            ->all();
+        // Sale IDs already used by OTHER shipments (keep current shipment's invoices available when editing)
+        $assignedSaleIdsQuery = DB::table('shipment_sale');
+        if (!empty($excludeShipmentId)) {
+            $assignedSaleIdsQuery->where('shipment_id', '!=', (int) $excludeShipmentId);
+        }
+        $assignedSaleIds = $assignedSaleIdsQuery->pluck('sale_id')->all();
+
+        $currentShipmentSaleIds = [];
+        if (!empty($excludeShipmentId)) {
+            $currentShipmentSaleIds = DB::table('shipment_sale')
+                ->where('shipment_id', (int) $excludeShipmentId)
+                ->pluck('sale_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
 
         $invoices = Sale::query()
             ->where('customer_id', $customer->id)
@@ -163,13 +173,15 @@ class ShipmentController extends Controller
             ->get(['id', 'bill_no', 'date', 'status', 'net_total']);
 
         return response()->json([
-            'invoices' => $invoices->map(function ($sale) {
+            'selected_ids' => $currentShipmentSaleIds,
+            'invoices' => $invoices->map(function ($sale) use ($currentShipmentSaleIds) {
                 return [
-                    'id' => $sale->id,
+                    'id' => (int) $sale->id,
                     'bill_no' => $sale->bill_no,
                     'date' => $sale->date ? Carbon::parse($sale->date)->format('Y-m-d') : '-',
                     'status' => $sale->status,
                     'net_total' => number_format((float) $sale->net_total, 2),
+                    'selected' => in_array((int) $sale->id, $currentShipmentSaleIds, true),
                     'label' => sprintf(
                         '%s | %s | %s | %s',
                         $sale->bill_no,

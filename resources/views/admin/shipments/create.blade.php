@@ -147,21 +147,27 @@
                 const customerId = $('#customer_id').val();
                 const status = $('#invoice_status').val() || 'all';
                 const $saleIds = $('#sale_ids');
-                const selected = preserveSelected ? ($saleIds.val() || oldSaleIds) : [];
-
-                $saleIds.empty().trigger('change');
+                const currentVal = $saleIds.val();
+                const selected = preserveSelected
+                    ? ((currentVal && currentVal.length) ? currentVal.map(String) : oldSaleIds.map(String))
+                    : [];
 
                 if (!customerId) {
+                    $saleIds.empty().trigger('change');
                     return;
                 }
 
                 $.get(invoicesUrl + '/' + customerId, { status: status })
                     .done(function (res) {
+                        $saleIds.empty();
                         (res.invoices || []).forEach(function (inv) {
-                            const option = new Option(inv.label, inv.id, false, selected.map(String).includes(String(inv.id)));
+                            const isSelected = selected.includes(String(inv.id));
+                            const option = new Option(inv.label, inv.id, isSelected, isSelected);
                             $saleIds.append(option);
                         });
-                        $saleIds.trigger('change');
+                        $saleIds.val(selected.filter(function (id) {
+                            return (res.invoices || []).some(function (inv) { return String(inv.id) === id; });
+                        })).trigger('change');
                     });
             }
 

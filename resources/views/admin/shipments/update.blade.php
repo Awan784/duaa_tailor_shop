@@ -74,6 +74,17 @@
                                             <label class="form-label" for="sale_ids">Invoices</label>
                                             <select name="sale_ids[]" id="sale_ids" multiple
                                                     class="form-control select2-select @error('sale_ids') is-invalid @enderror" required>
+                                                @php
+                                                    $preselectedIds = array_map('intval', (array) old('sale_ids', $selectedSaleIds));
+                                                    $preselectedSales = old('sale_ids')
+                                                        ? ($selectedSales ?? collect())->whereIn('id', $preselectedIds)
+                                                        : ($selectedSales ?? collect());
+                                                @endphp
+                                                @foreach ($preselectedSales as $sale)
+                                                    <option value="{{ $sale->id }}" selected>
+                                                        {{ $sale->bill_no }} | {{ $sale->date ? \Carbon\Carbon::parse($sale->date)->format('Y-m-d') : '-' }} | {{ $sale->status }} | {{ number_format((float) $sale->net_total, 2) }}
+                                                    </option>
+                                                @endforeach
                                             </select>
                                             <small class="text-muted">Select one or more invoices for this customer. Already shipped invoices are hidden.</small>
                                             @error('sale_ids')
@@ -142,34 +153,57 @@
 
 @section('js')
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    @php
+        $initialSaleIds = array_map('strval', array_map('intval', (array) old('sale_ids', $selectedSaleIds)));
+    @endphp
     <script>
         (function () {
             const invoicesUrl = @json(url('shipments/customer-invoices'));
             const shipmentId = @json($edit->id);
-            const oldSaleIds = @json(array_map('intval', (array) old('sale_ids', $selectedSaleIds)));
+            const initialSaleIds = @json($initialSaleIds);
 
             $('#customer_id').select2({ placeholder: 'Choose Customer', allowClear: true, width: '100%' });
             $('#sale_ids').select2({ placeholder: 'Select invoices', allowClear: true, width: '100%' });
+
+            function getCurrentSelected($saleIds) {
+                const currentVal = $saleIds.val();
+                if (currentVal && currentVal.length) {
+                    return currentVal.map(String);
+                }
+                return initialSaleIds.slice();
+            }
 
             function loadInvoices(preserveSelected) {
                 const customerId = $('#customer_id').val();
                 const status = $('#invoice_status').val() || 'all';
                 const $saleIds = $('#sale_ids');
-                const selected = preserveSelected ? ($saleIds.val() || oldSaleIds) : [];
-
-                $saleIds.empty().trigger('change');
+                const selectedBeforeLoad = preserveSelected ? getCurrentSelected($saleIds) : [];
 
                 if (!customerId) {
+                    $saleIds.empty().trigger('change');
                     return;
                 }
 
                 $.get(invoicesUrl + '/' + customerId, { status: status, shipment_id: shipmentId })
                     .done(function (res) {
+                        const apiSelected = (res.selected_ids || []).map(String);
+                        const selected = preserveSelected
+                            ? (selectedBeforeLoad.length ? selectedBeforeLoad : apiSelected)
+                            : [];
+
+                        $saleIds.empty();
+
                         (res.invoices || []).forEach(function (inv) {
-                            const option = new Option(inv.label, inv.id, false, selected.map(String).includes(String(inv.id)));
-                            $saleIds.append(option);
+                            const id = String(inv.id);
+                            const isSelected = selected.includes(id) || !!inv.selected;
+                            $saleIds.append(new Option(inv.label, inv.id, isSelected, isSelected));
                         });
-                        $saleIds.trigger('change');
+
+                        const availableIds = (res.invoices || []).map(function (inv) { return String(inv.id); });
+                        const toSelect = (selected.length ? selected : apiSelected)
+                            .filter(function (id) { return availableIds.includes(id); });
+
+                        $saleIds.val(toSelect).trigger('change');
                     });
             }
 
