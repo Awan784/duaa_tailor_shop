@@ -14,31 +14,97 @@ class StockController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $totalData = Stock::with(['category'])->where('expense', 0)->latest()->get();
+        $categoryId = $request->query('category_id');
+        $subCategoryId = $request->query('sub_category');
+        $stockStatus = $request->query('stock_status', 'all');
+        $search = trim((string) $request->query('search', ''));
 
-        // Load subcategories for all stocks to avoid N+1 queries
+        if (!in_array($stockStatus, ['all', 'in_stock', 'out_of_stock', 'low_stock'], true)) {
+            $stockStatus = 'all';
+        }
+
+        $baseQuery = Stock::with(['category'])
+            ->where('expense', 0)
+            ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
+            ->when($subCategoryId, fn ($q) => $q->where('sub_category', $subCategoryId))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($inner) use ($search) {
+                    $inner->where('name', 'like', '%' . $search . '%')
+                        ->orWhere('sku', 'like', '%' . $search . '%');
+                });
+            });
+
+        // KPI cards (category/search scoped, ignore stock status so overview stays useful)
+        $statsStocks = (clone $baseQuery)->latest()->get();
+        $totalStockCount = $statsStocks->count();
+        $inStockCount = $statsStocks->filter(fn ($s) => (float) $s->remaining_quantity() > 0)->count();
+        $outOfStockCount = $statsStocks->filter(fn ($s) => (float) $s->remaining_quantity() <= 0)->count();
+        $lowStockCount = $statsStocks->filter(function ($s) {
+            $qty = (float) $s->remaining_quantity();
+            return $qty > 0 && $qty <= 5;
+        })->count();
+        $availableCost = (float) $statsStocks->sum(function ($s) {
+            $qty = (float) $s->remaining_quantity();
+            if ($qty <= 0) {
+                return 0;
+            }
+            return $qty * (float) $s->purchase_price;
+        });
+        $availableQty = (float) $statsStocks->sum(function ($s) {
+            $qty = (float) $s->remaining_quantity();
+            return $qty > 0 ? $qty : 0;
+        });
+
+        $query = clone $baseQuery;
+        if ($stockStatus === 'in_stock') {
+            $query->whereRaw('CAST(quantity AS DECIMAL(12,3)) > 0');
+        } elseif ($stockStatus === 'out_of_stock') {
+            $query->whereRaw('CAST(IFNULL(quantity, 0) AS DECIMAL(12,3)) <= 0');
+        } elseif ($stockStatus === 'low_stock') {
+            $query->whereRaw('CAST(quantity AS DECIMAL(12,3)) > 0 AND CAST(quantity AS DECIMAL(12,3)) <= 5');
+        }
+
+        $totalData = $query->latest()->get();
+
+        // Load subcategories for listed stocks to avoid N+1 queries
         $subCategoryIds = $totalData->pluck('sub_category')->filter(function ($value) {
             return $value !== null && $value !== '';
         })->unique()->values();
 
         if ($subCategoryIds->isNotEmpty()) {
-            $subCategories = StockSubCategory::whereIn('id', $subCategoryIds)->get()->keyBy('id');
+            $subCategoryMap = StockSubCategory::whereIn('id', $subCategoryIds)->get()->keyBy('id');
 
-            // Add subcategory name directly to each stock
-            $totalData->each(function ($stock) use ($subCategories) {
+            $totalData->each(function ($stock) use ($subCategoryMap) {
                 if ($stock->sub_category) {
-                    $subCategoryId = is_numeric($stock->sub_category) ? (int)$stock->sub_category : $stock->sub_category;
-                    if (isset($subCategories[$subCategoryId])) {
-                        $stock->subcategory_name = $subCategories[$subCategoryId]->name;
-                        $stock->subcategory = $subCategories[$subCategoryId];
+                    $id = is_numeric($stock->sub_category) ? (int) $stock->sub_category : $stock->sub_category;
+                    if (isset($subCategoryMap[$id])) {
+                        $stock->subcategory_name = $subCategoryMap[$id]->name;
+                        $stock->subcategory = $subCategoryMap[$id];
                     }
                 }
             });
         }
 
-        return view('admin.stocks.index', compact('totalData'));
+        $categories = StockCategory::orderBy('name')->get();
+        $subCategories = StockSubCategory::orderBy('name')->get(['id', 'name', 'cat_id']);
+
+        return view('admin.stocks.index', compact(
+            'totalData',
+            'categories',
+            'subCategories',
+            'categoryId',
+            'subCategoryId',
+            'stockStatus',
+            'search',
+            'totalStockCount',
+            'inStockCount',
+            'outOfStockCount',
+            'lowStockCount',
+            'availableCost',
+            'availableQty'
+        ));
     }
 
     public function expense()
