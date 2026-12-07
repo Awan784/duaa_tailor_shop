@@ -100,19 +100,18 @@ class SaleController extends Controller
             $sale->created_by = auth()->id();
             $sale->save();
         }
-        // stock quantity - on sale
+        // stock quantity - deduct from selected warehouse
         $products = json_decode($requestData['products'], true);
+        $warehouseId = $requestData['warehouse_id'] ?? $sale->warehouse_id;
         foreach ($products as $product) {
-            $productId = $product['product_id'];
-            $quantity = $product['quantity'];
-            $stock = Stock::find($productId);
-            if ($stock) {
-                $stock->quantity -= $quantity;
-                if ($stock->quantity < 0) {
-                    $stock->quantity = 0;
-                }
-                $stock->save();
+            if (($product['type'] ?? 'product') === 'expense') {
+                continue;
             }
+            Stock::adjustWarehouseQuantity(
+                $product['product_id'],
+                $warehouseId,
+                -1 * (float) $product['quantity']
+            );
         }
         if ($requestData['cash_received'] > 0) {
             Ledger::create([
@@ -168,77 +167,46 @@ class SaleController extends Controller
         $newProducts = json_decode($requestData['products'], true);
 
         // Get existing products associated with the sale
-        $existingProducts = $sale->products; // Assuming this is stored as JSON
-        $existingProducts = json_decode($existingProducts, true) ?? [];
+        $existingProducts = json_decode($sale->products, true) ?? [];
         $existingProducts = collect($existingProducts);
-
-        // Create arrays for easy comparison
         $existingProductsById = $existingProducts->keyBy('product_id');
-        $newProductsById = collect($newProducts)->keyBy('product_id');
 
-        // ✅ Preserve SKU for existing products if not passed from frontend
+        // Preserve SKU for existing products if not passed from frontend
         foreach ($newProducts as &$newProduct) {
             $productId = $newProduct['product_id'];
-            if (isset($existingProductsById[$productId])) {
-                if (empty($newProduct['sku'])) {
-                    $newProduct['sku'] = $existingProductsById[$productId]['sku'] ?? null;
-                }
+            if (isset($existingProductsById[$productId]) && empty($newProduct['sku'])) {
+                $newProduct['sku'] = $existingProductsById[$productId]['sku'] ?? null;
             }
         }
-        unset($newProduct); // good practice to avoid reference issues later
+        unset($newProduct);
 
-        // Handle existing products that are still in the sale
-        foreach ($existingProductsById as $productId => $existingProduct) {
-            if (isset($newProductsById[$productId])) {
-                // Product exists in both old and new data
-                $existingQuantity = $existingProduct['quantity'];
-                $newQuantity = $newProductsById[$productId]['quantity'];
+        $oldWarehouseId = $sale->warehouse_id;
+        $newWarehouseId = $requestData['warehouse_id'] ?? $oldWarehouseId;
 
-                if ($existingQuantity != $newQuantity) {
-                    $stock = Stock::find($productId);
-                    if ($stock) {
-                        $quantityDifference = $newQuantity - $existingQuantity;
-
-                        if ($quantityDifference > 0) {
-                            $stock->quantity -= $quantityDifference; // Sale quantity increased
-                        } elseif ($quantityDifference < 0) {
-                            $stock->quantity += abs($quantityDifference); // Sale quantity decreased
-                        }
-
-                        if ($stock->quantity < 0) {
-                            $stock->quantity = 0;
-                        }
-
-                        $stock->save();
-                    }
-                }
-            } else {
-                // Product was removed from the sale, add back to stock
-                $stock = Stock::find($productId);
-                if ($stock) {
-                    $stock->quantity += $existingProduct['quantity'];
-                    $stock->save();
-                }
+        // Restore qty to previous warehouse, then deduct from current warehouse
+        foreach ($existingProducts as $existingProduct) {
+            if (($existingProduct['type'] ?? 'product') === 'expense') {
+                continue;
             }
+            Stock::adjustWarehouseQuantity(
+                $existingProduct['product_id'],
+                $oldWarehouseId,
+                (float) $existingProduct['quantity']
+            );
         }
 
-        // Handle products that are newly added to the sale
-        foreach ($newProductsById as $productId => $newProduct) {
-            if (!isset($existingProductsById[$productId])) {
-                $stock = Stock::find($productId);
-                if ($stock) {
-                    $stock->quantity -= $newProduct['quantity'];
-                    if ($stock->quantity < 0) {
-                        $stock->quantity = 0;
-                    }
-                    $stock->save();
-                }
+        foreach ($newProducts as $newProduct) {
+            if (($newProduct['type'] ?? 'product') === 'expense') {
+                continue;
             }
+            Stock::adjustWarehouseQuantity(
+                $newProduct['product_id'],
+                $newWarehouseId,
+                -1 * (float) $newProduct['quantity']
+            );
         }
 
-        // ✅ Save updated products with preserved SKUs
         $requestData['products'] = json_encode($newProducts);
-
         $sale->update($requestData);
 
         return redirect()->route('sales.index');

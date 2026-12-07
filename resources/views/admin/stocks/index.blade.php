@@ -168,7 +168,7 @@
                                                 <tbody>
                                                     @forelse ($totalData as $key => $data)
                                                         @php
-                                                            $qty = (float) $data->remaining_quantity();
+                                                            $qty = (float) $data->remaining_quantity($warehouseId ?: null);
                                                             $isOut = $qty <= 0;
                                                             $isLow = $qty > 0 && $qty <= 5;
                                                         @endphp
@@ -198,9 +198,26 @@
                                                                     -
                                                                 @endif
                                                             </td>
-                                                            <td>{{ $data->warehouse ? $data->warehouse->name : '-' }}</td>
+                                                            <td>
+                                                                @php
+                                                                    $whRows = $data->warehouseStocks ?? collect();
+                                                                @endphp
+                                                                @if($whRows->isNotEmpty())
+                                                                    @foreach($whRows as $whRow)
+                                                                        <div>{{ $whRow->warehouse->name ?? 'Warehouse' }}: {{ rtrim(rtrim(number_format((float) $whRow->quantity, 3, '.', ''), '0'), '.') }}</div>
+                                                                    @endforeach
+                                                                @else
+                                                                    -
+                                                                @endif
+                                                            </td>
                                                             <td>{{ number_format((float) $data->purchase_price, 2) }}</td>
-                                                            <td>{{ $data->remaining_quantity() }}</td>
+                                                            <td>
+                                                                @if(!empty($warehouseId))
+                                                                    {{ $data->remaining_quantity($warehouseId) }}
+                                                                @else
+                                                                    {{ $data->remaining_quantity() }}
+                                                                @endif
+                                                            </td>
                                                             <td>
                                                                 @if($isOut)
                                                                     Out of Stock

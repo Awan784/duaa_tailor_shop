@@ -15,6 +15,8 @@ class Warehouse extends Model
 
     public function stocks()
     {
-        return $this->hasMany(Stock::class, 'warehouse_id');
+        return $this->belongsToMany(Stock::class, 'stock_warehouse', 'warehouse_id', 'stock_id')
+            ->withPivot('quantity')
+            ->withTimestamps();
     }
 }

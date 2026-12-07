@@ -36,18 +36,16 @@ class Sale extends Model
     }
     public function getProducts()
     {
-        // Decode the JSON products column
         $products = json_decode($this->products, true);
-        // Fetch stock names based on product IDs
         $productDetails = [];
         if ($products) {
             foreach ($products as $product) {
-                $stock = Stock::find($product['product_id']);
+                $stock = Stock::with('warehouseStocks')->find($product['product_id']);
                 if ($stock) {
                     $productDetails[] = [
                         'product_id' => $product['product_id'],
                         'name' => $stock->name,
-                        'remaining_quantities' => $stock->remaining_quantity(),
+                        'remaining_quantities' => $stock->remaining_quantity($this->warehouse_id),
                         'quantity' => $product['quantity'],
                         'unit_price' => $product['unit_price'],
                         'sub_total' => $product['sub_total'],

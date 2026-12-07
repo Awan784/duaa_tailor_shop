@@ -74,19 +74,29 @@
         @endforeach
     </select>
 </div>
-                                        <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="warehouse_id">Warehouse</label>
-                                            <select name="warehouse_id" class="form-control" id="warehouse_id" required>
-                                                <option value="">Select Warehouse</option>
+                                        <div class="col-md-12 mt-3">
+                                            <label class="form-label">Warehouse Quantities</label>
+                                            <div class="row">
+                                                @php
+                                                    $warehouseQtyMap = $edit->warehouseStocks->pluck('quantity', 'warehouse_id');
+                                                @endphp
                                                 @foreach ($warehouses as $wh)
-                                                    <option value="{{ $wh->id }}" {{ old('warehouse_id', $edit->warehouse_id) == $wh->id ? 'selected' : '' }}>{{ $wh->name }}</option>
+                                                    <div class="col-md-6 mt-2">
+                                                        <label class="form-label" for="warehouse_qty_{{ $wh->id }}">{{ $wh->name }}</label>
+                                                        <input
+                                                            type="number"
+                                                            step="any"
+                                                            min="0"
+                                                            class="form-control"
+                                                            id="warehouse_qty_{{ $wh->id }}"
+                                                            name="warehouse_qty[{{ $wh->id }}]"
+                                                            value="{{ old('warehouse_qty.'.$wh->id, $warehouseQtyMap[$wh->id] ?? 0) }}"
+                                                            placeholder="Qty"
+                                                        >
+                                                    </div>
                                                 @endforeach
-                                            </select>
-                                        </div>
-
-                                        <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="quantity">Quantity</label>
-                                            <input name="quantity" value="{{old('quantity') ? old('quantity') : $edit->quantity }}" type="quantity" class="form-control" id="quantity" placeholder="Quantity" required />
+                                            </div>
+                                            <small class="text-muted">Same product/SKU can have qty in multiple warehouses (no duplicate stock entry).</small>
                                         </div>
                                         {{-- <div class="col-md-6 mt-3">
                                             <label class="form-label" for="detail">Detail</label>
@@ -175,11 +185,6 @@
             placeholder: 'Choose Unit',
             allowClear: true 
         });
-        $('#warehouse_id').select2({
-            placeholder: 'Select Warehouse',
-            allowClear: true 
-        });
-        
         
         document.getElementById('images').addEventListener('change', function() {
             previewImages(this, 'imagesPreview');

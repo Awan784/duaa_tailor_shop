@@ -27,11 +27,15 @@ class StockController extends Controller
             $stockStatus = 'all';
         }
 
-        $baseQuery = Stock::with(['category', 'warehouse'])
+        $baseQuery = Stock::with(['category', 'warehouseStocks.warehouse'])
             ->where('expense', 0)
             ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
             ->when($subCategoryId, fn ($q) => $q->where('sub_category', $subCategoryId))
-            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->when($warehouseId, function ($q) use ($warehouseId) {
+                $q->whereHas('warehouseStocks', function ($wq) use ($warehouseId) {
+                    $wq->where('warehouse_id', $warehouseId);
+                });
+            })
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($inner) use ($search) {
                     $inner->where('name', 'like', '%' . $search . '%')
@@ -41,32 +45,56 @@ class StockController extends Controller
 
         // KPI cards (category/search scoped, ignore stock status so overview stays useful)
         $statsStocks = (clone $baseQuery)->latest()->get();
+        $qtyFn = fn ($s) => (float) $s->remaining_quantity($warehouseId ?: null);
         $totalStockCount = $statsStocks->count();
-        $inStockCount = $statsStocks->filter(fn ($s) => (float) $s->remaining_quantity() > 0)->count();
-        $outOfStockCount = $statsStocks->filter(fn ($s) => (float) $s->remaining_quantity() <= 0)->count();
-        $lowStockCount = $statsStocks->filter(function ($s) {
-            $qty = (float) $s->remaining_quantity();
+        $inStockCount = $statsStocks->filter(fn ($s) => $qtyFn($s) > 0)->count();
+        $outOfStockCount = $statsStocks->filter(fn ($s) => $qtyFn($s) <= 0)->count();
+        $lowStockCount = $statsStocks->filter(function ($s) use ($qtyFn) {
+            $qty = $qtyFn($s);
             return $qty > 0 && $qty <= 5;
         })->count();
-        $availableCost = (float) $statsStocks->sum(function ($s) {
-            $qty = (float) $s->remaining_quantity();
+        $availableCost = (float) $statsStocks->sum(function ($s) use ($qtyFn) {
+            $qty = $qtyFn($s);
             if ($qty <= 0) {
                 return 0;
             }
             return $qty * (float) $s->purchase_price;
         });
-        $availableQty = (float) $statsStocks->sum(function ($s) {
-            $qty = (float) $s->remaining_quantity();
+        $availableQty = (float) $statsStocks->sum(function ($s) use ($qtyFn) {
+            $qty = $qtyFn($s);
             return $qty > 0 ? $qty : 0;
         });
 
         $query = clone $baseQuery;
         if ($stockStatus === 'in_stock') {
-            $query->whereRaw('CAST(quantity AS DECIMAL(12,3)) > 0');
+            if ($warehouseId) {
+                $query->whereHas('warehouseStocks', function ($wq) use ($warehouseId) {
+                    $wq->where('warehouse_id', $warehouseId)->where('quantity', '>', 0);
+                });
+            } else {
+                $query->where(function ($q) {
+                    $q->whereHas('warehouseStocks', fn ($wq) => $wq->where('quantity', '>', 0))
+                        ->orWhereRaw('CAST(IFNULL(quantity, 0) AS DECIMAL(12,3)) > 0');
+                });
+            }
         } elseif ($stockStatus === 'out_of_stock') {
-            $query->whereRaw('CAST(IFNULL(quantity, 0) AS DECIMAL(12,3)) <= 0');
+            if ($warehouseId) {
+                $query->whereDoesntHave('warehouseStocks', function ($wq) use ($warehouseId) {
+                    $wq->where('warehouse_id', $warehouseId)->where('quantity', '>', 0);
+                });
+            } else {
+                $query->whereRaw('CAST(IFNULL(quantity, 0) AS DECIMAL(12,3)) <= 0');
+            }
         } elseif ($stockStatus === 'low_stock') {
-            $query->whereRaw('CAST(quantity AS DECIMAL(12,3)) > 0 AND CAST(quantity AS DECIMAL(12,3)) <= 5');
+            if ($warehouseId) {
+                $query->whereHas('warehouseStocks', function ($wq) use ($warehouseId) {
+                    $wq->where('warehouse_id', $warehouseId)
+                        ->where('quantity', '>', 0)
+                        ->where('quantity', '<=', 5);
+                });
+            } else {
+                $query->whereRaw('CAST(quantity AS DECIMAL(12,3)) > 0 AND CAST(quantity AS DECIMAL(12,3)) <= 5');
+            }
         }
 
         $totalData = $query->latest()->get();
@@ -216,21 +244,29 @@ class StockController extends Controller
     {
         $warehouseId = request()->query('warehouse_id');
 
-        $products = Stock::where('category_id', $categoryId)
+        $query = Stock::with('warehouseStocks')
+            ->where('category_id', $categoryId)
             ->where('sub_category', $subCategoryId)
-            ->where('quantity', '>', 0)
-            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
-            ->get()
-            ->map(function ($product) {
-                return [
-                    'id' => $product->id,
-                    'name' => $product->name,
-                    'sale_price' => $product->sale_price,
-                    'remaining_quantity' => $product->remaining_quantity(),
-                    'purchase_price' => $product->purchase_price,
-                    'sku' => $product->sku
-                ];
+            ->where('expense', 0);
+
+        if ($warehouseId) {
+            $query->whereHas('warehouseStocks', function ($q) use ($warehouseId) {
+                $q->where('warehouse_id', $warehouseId)->where('quantity', '>', 0);
             });
+        } else {
+            $query->where('quantity', '>', 0);
+        }
+
+        $products = $query->get()->map(function ($product) use ($warehouseId) {
+            return [
+                'id' => $product->id,
+                'name' => $product->name,
+                'sale_price' => $product->sale_price,
+                'remaining_quantity' => $product->remaining_quantity($warehouseId ?: null),
+                'purchase_price' => $product->purchase_price,
+                'sku' => $product->sku,
+            ];
+        });
 
         return response()->json($products);
     }
@@ -243,23 +279,26 @@ class StockController extends Controller
     {
         $this->validate($request, [
             'sku' => 'required|unique:stocks',
+            'warehouse_qty' => 'array',
         ]);
 
-        $requestData = $request->all();
+        $requestData = $request->except(['warehouse_qty', 'images']);
         $images = [];
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $file) {
                 $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/images'), $filename); // Save directly to /public/uploads/images
-                $images[] = 'uploads/images/' . $filename; // Save relative path
+                $file->move(public_path('uploads/images'), $filename);
+                $images[] = 'uploads/images/' . $filename;
             }
         }
         $requestData['images'] = count($images) ? json_encode($images) : '';
-        Stock::create($requestData);
+        $requestData['warehouse_id'] = null;
+        $requestData['quantity'] = 0;
+
+        $stock = Stock::create($requestData);
+        $stock->syncWarehouseQuantities($request->input('warehouse_qty', []));
+
         return back();
-
-        // return redirect()->route('stocks.index');
-
     }
     /**
      * Display the specified resource.
@@ -274,7 +313,7 @@ class StockController extends Controller
      */
     public function edit($id)
     {
-        $edit = Stock::find($id);
+        $edit = Stock::with('warehouseStocks')->find($id);
         $categories = StockCategory::latest()->get();
         $units = StockUnit::latest()->get();
         $subcategories = StockSubCategory::where('cat_id', $edit->category_id)->get();
@@ -288,10 +327,12 @@ class StockController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $requestData = $request->all();
         $this->validate($request, [
             'sku' => 'required|unique:stocks,sku,' . $id,
+            'warehouse_qty' => 'array',
         ]);
+
+        $requestData = $request->except(['warehouse_qty', 'images', 'already_images', '_method', '_token']);
         $images = $request->input('already_images') ? json_decode($request->input('already_images')) : [];
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $file) {
@@ -300,8 +341,12 @@ class StockController extends Controller
             }
         }
         $requestData['images'] = count($images) ? json_encode($images) : '';
+        unset($requestData['quantity'], $requestData['warehouse_id']);
+
         $edit = Stock::find($id);
         $edit->update($requestData);
+        $edit->syncWarehouseQuantities($request->input('warehouse_qty', []));
+
         return redirect()->route('stocks.index');
     }
 

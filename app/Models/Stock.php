@@ -14,17 +14,31 @@ class Stock extends Model
 
     public function warehouse()
     {
-        return $this->belongsTo(\App\Models\Warehouse::class, 'warehouse_id');
+        return $this->belongsTo(Warehouse::class, 'warehouse_id');
+    }
+
+    public function warehouseStocks()
+    {
+        return $this->hasMany(StockWarehouse::class, 'stock_id');
+    }
+
+    public function warehouses()
+    {
+        return $this->belongsToMany(Warehouse::class, 'stock_warehouse', 'stock_id', 'warehouse_id')
+            ->withPivot('quantity')
+            ->withTimestamps();
     }
 
     public function category()
     {
         return $this->belongsTo(StockCategory::class, 'category_id');
     }
+
     public function unit()
     {
         return $this->belongsTo(StockUnit::class, 'unit_id');
     }
+
     public function sale_quantity()
     {
         return Sale::selectRaw('SUM(
@@ -35,12 +49,83 @@ class Stock extends Model
         ->value('total_quantity') ?? 0;
     }
 
-    public function remaining_quantity()
+    /**
+     * Total qty across warehouses, or qty for one warehouse.
+     */
+    public function remaining_quantity($warehouseId = null)
     {
-        return $this->quantity;
-        // $totalSold = $this->sale_quantity();
-        // $totalSold = $totalSold ?? 0;
-        // return $this->quantity - $totalSold;
+        if ($warehouseId) {
+            $row = $this->warehouseStocks->firstWhere('warehouse_id', (int) $warehouseId)
+                ?? $this->warehouseStocks()->where('warehouse_id', $warehouseId)->first();
+
+            return $row ? (float) $row->quantity : 0;
+        }
+
+        if ($this->relationLoaded('warehouseStocks') && $this->warehouseStocks->isNotEmpty()) {
+            return (float) $this->warehouseStocks->sum('quantity');
+        }
+
+        $pivotSum = (float) $this->warehouseStocks()->sum('quantity');
+        if ($pivotSum > 0 || $this->warehouseStocks()->exists()) {
+            return $pivotSum;
+        }
+
+        return (float) ($this->quantity ?? 0);
     }
 
+    public function syncTotalQuantity(): void
+    {
+        $this->quantity = (float) $this->warehouseStocks()->sum('quantity');
+        $this->save();
+    }
+
+    /**
+     * Sync warehouse quantities from form input: [warehouse_id => qty]
+     */
+    public function syncWarehouseQuantities(array $warehouseQtys): void
+    {
+        foreach ($warehouseQtys as $warehouseId => $qty) {
+            $warehouseId = (int) $warehouseId;
+            if ($warehouseId <= 0) {
+                continue;
+            }
+            $qty = is_numeric($qty) ? (float) $qty : 0;
+
+            StockWarehouse::updateOrCreate(
+                ['stock_id' => $this->id, 'warehouse_id' => $warehouseId],
+                ['quantity' => $qty]
+            );
+        }
+
+        $this->syncTotalQuantity();
+    }
+
+    /**
+     * Adjust qty in a warehouse by delta (+ restore, - deduct).
+     */
+    public static function adjustWarehouseQuantity($stockId, $warehouseId, $delta): void
+    {
+        $stock = static::find($stockId);
+        if (!$stock) {
+            return;
+        }
+
+        $delta = (float) $delta;
+
+        if (!$warehouseId) {
+            $stock->quantity = max(0, (float) $stock->quantity + $delta);
+            $stock->save();
+            return;
+        }
+
+        $row = StockWarehouse::firstOrCreate(
+            ['stock_id' => $stockId, 'warehouse_id' => $warehouseId],
+            ['quantity' => 0]
+        );
+
+        $row->quantity = max(0, (float) $row->quantity + $delta);
+        $row->save();
+
+        $stock->syncTotalQuantity();
+    }
 }

@@ -65,25 +65,29 @@
                                   </select>
                               </div>
                                         <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="warehouse_id">Warehouse</label>
-                                            <select name="warehouse_id" class="form-control" id="warehouse_id" required>
-                                                <option value="">Select Warehouse</option>
-                                                @foreach ($warehouses as $wh)
-                                                    <option value="{{ $wh->id }}" {{ old('warehouse_id') == $wh->id ? 'selected' : '' }}>{{ $wh->name }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6 mt-3">
                                             <label class="form-label" for="purchase_price">Purchase Price</label>
                                             <input name="purchase_price" type="number" step="0.0001" value="{{ old('purchase_price') }}" class="form-control" id="purchase_price" placeholder="Purchase Price" required/>
                                         </div>
-<!--                                         <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="sale_price">Sale Price</label>
-                                            <input name="sale_price" type="number" step="0.0001" value="0" class="form-control" id="sale_price" placeholder="Sale Price" required/>
-                                        </div> -->
-                                        <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="quantity">Quantity</label>
-                                            <input name="quantity" type="number" value="{{ old('quantity') }}" class="form-control" id="quantity" placeholder="Quantity" step="any" required />
+                                        <div class="col-md-12 mt-3">
+                                            <label class="form-label">Warehouse Quantities</label>
+                                            <div class="row">
+                                                @foreach ($warehouses as $wh)
+                                                    <div class="col-md-6 mt-2">
+                                                        <label class="form-label" for="warehouse_qty_{{ $wh->id }}">{{ $wh->name }}</label>
+                                                        <input
+                                                            type="number"
+                                                            step="any"
+                                                            min="0"
+                                                            class="form-control"
+                                                            id="warehouse_qty_{{ $wh->id }}"
+                                                            name="warehouse_qty[{{ $wh->id }}]"
+                                                            value="{{ old('warehouse_qty.'.$wh->id, 0) }}"
+                                                            placeholder="Qty"
+                                                        >
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                            <small class="text-muted">Same product/SKU can have qty in multiple warehouses (no duplicate stock entry).</small>
                                         </div>
                                         {{-- <div class="col-md-6 mt-3">
                                             <label class="form-label" for="detail">Detail</label>
@@ -147,10 +151,6 @@
         });
         $('#unit_id').select2({
             placeholder: 'Choose Unit',
-            allowClear: true 
-        });
-        $('#warehouse_id').select2({
-            placeholder: 'Select Warehouse',
             allowClear: true 
         });
         
