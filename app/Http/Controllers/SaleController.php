@@ -9,6 +9,7 @@ use App\Models\Stock;
 use App\Models\Ledger;
 use App\Models\StockCategory;
 use App\Models\StockSubCategory;
+use App\Models\Warehouse;
 use Illuminate\Http\Request;
 
 class SaleController extends Controller
@@ -80,7 +81,8 @@ class SaleController extends Controller
         } else {
             $bill_no = "DUAA-1000";
         }
-        return view('admin.sales.create', compact('customers', 'tailors', 'stocks', 'bill_no', 'expense', 'category'));
+        $warehouses = Warehouse::orderBy('name')->get();
+        return view('admin.sales.create', compact('customers', 'tailors', 'stocks', 'bill_no', 'expense', 'category', 'warehouses'));
     }
 
     /**
@@ -148,7 +150,8 @@ class SaleController extends Controller
         $tailors = Tailor::latest()->get();
         $edit = Sale::find($id);
 
-        return view('admin.sales.update', compact('category', 'customers', 'tailors', 'stocks', 'edit', 'expense'));
+        $warehouses = Warehouse::orderBy('name')->get();
+        return view('admin.sales.update', compact('category', 'customers', 'tailors', 'stocks', 'edit', 'expense', 'warehouses'));
     }
 
     /**

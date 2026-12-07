@@ -20,7 +20,8 @@
             || request()->is('stock_sub_category*')
             || request()->is('stock_unit*')
             || request()->is('stocks*')
-            || request()->is('expense*');
+            || request()->is('expense*')
+            || request()->is('warehouses*');
           $customerOpen = request()->is('customers*') || request()->is('customer*');
           $salesOpen = request()->is('sales*');
           $shipmentsOpen = request()->is('shipments*');
@@ -77,6 +78,13 @@
                   Add Stocks
                 </a>
               </li>
+              @if($isAdmin)
+              <li>
+                <a href="{{ route('warehouses.index') }}" class="{{ request()->is('warehouses*') ? 'active' : '' }}">
+                  Warehouses
+                </a>
+              </li>
+              @endif
               <li>
                 <a href="{{ route('expense') }}" class="{{ request()->is('expense') || request()->is('expense/create') ? 'active' : '' }}">
                   Expenses

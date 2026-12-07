@@ -10,7 +10,7 @@ class Sale extends Model
 {
     use SoftDeletes;
     protected $table = 'sales';
-    protected $fillable = ['customer_id', 'tailor_id', 'date', 'bill_no', 'status', 'products', 'sub_total', 'labour_cost', 'discount', 'net_total', 'description', 'images', 'created_by'];
+    protected $fillable = ['customer_id', 'tailor_id', 'date', 'bill_no', 'status', 'products', 'sub_total', 'labour_cost', 'discount', 'net_total', 'description', 'images', 'created_by', 'warehouse_id'];
 
     public function customer()
     {

@@ -14,6 +14,7 @@ use App\Http\Controllers\AssetsController;
 use App\Http\Controllers\BusinessExpenseController;
 use App\Http\Controllers\CashController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\WarehouseController;
 
 // use App\Http\Controllers\TailorController;
 
@@ -47,6 +48,7 @@ Route::group(['middleware' => 'auth'], function () {
     Route::resource('stock_category', StockCategoryController::class);
     Route::resource('stock_sub_category', StockSubCategoryController::class);
     Route::resource('stock_unit', StockUnitController::class);
+    Route::resource('warehouses', WarehouseController::class)->except(['show']);
     Route::get('/get-subcategories/{categoryId}', [StockController::class, 'getSubCategories']);
     Route::get('/get-products/{categoryId}/{subCategoryId}', [StockController::class, 'getProducts']);
     Route::get('report/stock', [StockController::class, 'Report'])->name('report.stock');

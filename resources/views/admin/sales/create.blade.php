@@ -111,6 +111,16 @@
                               </div>
                                       
                                       
+                                        <div class="col-md-6 mt-3">
+                                            <label class="form-label" for="warehouse_id">Warehouse</label>
+                                            <select name="warehouse_id" class="form-control select2-select" id="warehouse_id">
+                                                <option value="">Select Warehouse</option>
+                                                @foreach ($warehouses as $wh)
+                                                    <option value="{{ $wh->id }}">{{ $wh->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+
                                         <div class="col-md-12 mt-3">
                                             <label class="form-label" for="product_id">Products</label>
                                             <select name="" class="form-control" id="product_id" data-type="product">

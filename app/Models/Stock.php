@@ -10,7 +10,12 @@ class Stock extends Model
 {
     use SoftDeletes;
     protected $table = 'stocks';
-    protected $fillable = ['name', 'quantity', 'purchase_price', 'sub_category','ware_house', 'sale_price', 'sku', 'category_id', 'unit_id', 'date', 'detail','images', 'expense'];
+    protected $fillable = ['name', 'quantity', 'purchase_price', 'sub_category','ware_house', 'sale_price', 'sku', 'category_id', 'unit_id', 'date', 'detail','images', 'expense', 'warehouse_id'];
+
+    public function warehouse()
+    {
+        return $this->belongsTo(\App\Models\Warehouse::class, 'warehouse_id');
+    }
 
     public function category()
     {

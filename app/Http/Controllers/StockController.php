@@ -6,6 +6,7 @@ use App\Models\Stock;
 use App\Models\StockCategory;
 use App\Models\StockSubCategory;
 use App\Models\StockUnit;
+use App\Models\Warehouse;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -18,6 +19,7 @@ class StockController extends Controller
     {
         $categoryId = $request->query('category_id');
         $subCategoryId = $request->query('sub_category');
+        $warehouseId = $request->query('warehouse_id');
         $stockStatus = $request->query('stock_status', 'all');
         $search = trim((string) $request->query('search', ''));
 
@@ -25,10 +27,11 @@ class StockController extends Controller
             $stockStatus = 'all';
         }
 
-        $baseQuery = Stock::with(['category'])
+        $baseQuery = Stock::with(['category', 'warehouse'])
             ->where('expense', 0)
             ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
             ->when($subCategoryId, fn ($q) => $q->where('sub_category', $subCategoryId))
+            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($inner) use ($search) {
                     $inner->where('name', 'like', '%' . $search . '%')
@@ -89,13 +92,16 @@ class StockController extends Controller
 
         $categories = StockCategory::orderBy('name')->get();
         $subCategories = StockSubCategory::orderBy('name')->get(['id', 'name', 'cat_id']);
+        $warehouses = Warehouse::orderBy('name')->get();
 
         return view('admin.stocks.index', compact(
             'totalData',
             'categories',
             'subCategories',
+            'warehouses',
             'categoryId',
             'subCategoryId',
+            'warehouseId',
             'stockStatus',
             'search',
             'totalStockCount',
@@ -195,7 +201,8 @@ class StockController extends Controller
         } else {
             $sku = "DC-1";
         }
-        return view('admin.stocks.create', compact('categories', 'units', 'sku'));
+        $warehouses = Warehouse::orderBy('name')->get();
+        return view('admin.stocks.create', compact('categories', 'units', 'sku', 'warehouses'));
     }
 
     public function getSubCategories($categoryId)
@@ -268,8 +275,9 @@ class StockController extends Controller
         $categories = StockCategory::latest()->get();
         $units = StockUnit::latest()->get();
         $subcategories = StockSubCategory::where('cat_id', $edit->category_id)->get();
+        $warehouses = Warehouse::orderBy('name')->get();
 
-        return view('admin.stocks.update', compact('edit', 'categories', 'units', 'subcategories'));
+        return view('admin.stocks.update', compact('edit', 'categories', 'units', 'subcategories', 'warehouses'));
     }
 
     /**

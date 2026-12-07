@@ -64,10 +64,15 @@
                                       <option value="">Select a subcategory</option>
                                   </select>
                               </div>
-<!--                                                                   <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="purchase_price">Ware House</label>
-                                            <input name="ware_house" type="text"  value="{{ old('purchase_price') }}" class="form-control" id="purchase_price" placeholder="Ware House" />
-                                        </div> -->
+                                        <div class="col-md-6 mt-3">
+                                            <label class="form-label" for="warehouse_id">Warehouse</label>
+                                            <select name="warehouse_id" class="form-control" id="warehouse_id" required>
+                                                <option value="">Select Warehouse</option>
+                                                @foreach ($warehouses as $wh)
+                                                    <option value="{{ $wh->id }}" {{ old('warehouse_id') == $wh->id ? 'selected' : '' }}>{{ $wh->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
                                         <div class="col-md-6 mt-3">
                                             <label class="form-label" for="purchase_price">Purchase Price</label>
                                             <input name="purchase_price" type="number" step="0.0001" value="{{ old('purchase_price') }}" class="form-control" id="purchase_price" placeholder="Purchase Price" required/>
@@ -142,6 +147,10 @@
         });
         $('#unit_id').select2({
             placeholder: 'Choose Unit',
+            allowClear: true 
+        });
+        $('#warehouse_id').select2({
+            placeholder: 'Select Warehouse',
             allowClear: true 
         });
         

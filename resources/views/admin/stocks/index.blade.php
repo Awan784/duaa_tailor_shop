@@ -67,6 +67,17 @@
                             </select>
                         </div>
                         <div class="col-md-2">
+                            <label class="form-label" for="warehouse_id">Warehouse</label>
+                            <select name="warehouse_id" id="warehouse_id" class="form-control select2-filter">
+                                <option value="">All Warehouses</option>
+                                @foreach ($warehouses as $wh)
+                                    <option value="{{ $wh->id }}" {{ (string) ($warehouseId ?? '') === (string) $wh->id ? 'selected' : '' }}>
+                                        {{ $wh->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-2">
                             <label class="form-label" for="stock_status">Stock Status</label>
                             <select name="stock_status" id="stock_status" class="form-control select2-filter">
                                 <option value="all" {{ ($stockStatus ?? 'all') === 'all' ? 'selected' : '' }}>All</option>
@@ -147,6 +158,7 @@
                                                         <th scope="col">Product Name</th>
                                                         <th scope="col">Category</th>
                                                         <th scope="col">Subcategory</th>
+                                                        <th scope="col">Warehouse</th>
                                                         <th scope="col">Purchase Price</th>
                                                         <th scope="col">Quantity</th>
                                                         <th scope="col">Status</th>
@@ -186,6 +198,7 @@
                                                                     -
                                                                 @endif
                                                             </td>
+                                                            <td>{{ $data->warehouse ? $data->warehouse->name : '-' }}</td>
                                                             <td>{{ number_format((float) $data->purchase_price, 2) }}</td>
                                                             <td>{{ $data->remaining_quantity() }}</td>
                                                             <td>
@@ -218,7 +231,7 @@
                                                         </tr>
                                                     @empty
                                                         <tr>
-                                                            <td colspan="10" class="text-center">No stocks found for selected filters.</td>
+                                                            <td colspan="11" class="text-center">No stocks found for selected filters.</td>
                                                         </tr>
                                                     @endforelse
                                                 </tbody>
@@ -329,6 +342,7 @@
             }
 
             initSelect2($category, 'All Categories');
+            initSelect2($('#warehouse_id'), 'All Warehouses');
             initSelect2($status, 'All');
             fillSubcategories($category.val(), selectedSub);
 
