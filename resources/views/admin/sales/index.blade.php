@@ -145,6 +145,13 @@
                                           <a href="{{ route('sales.print',$data->id)}}" class="btn btn-primary btn-sm" target="_blank">
                                             <i class="fa fa-print"></i>
                                           </a>
+                                          <button type="button"
+                                                  class="btn btn-secondary btn-sm previewStockImagesBtn"
+                                                  data-sale-id="{{ $data->id }}"
+                                                  data-bill-no="{{ $data->bill_no }}"
+                                                  title="Preview stock images">
+                                            <i class="fa fa-eye"></i>
+                                          </button>
                                           <a href="{{ route('sales.edit',$data->id)}}" class="btn btn-dark btn-sm">
                                             <i class="fa fa-edit"></i>
                                           </a>
@@ -233,6 +240,60 @@
         </div>
     </div>
 
+    <!-- Stock Images Preview Modal -->
+    <div class="modal fade" id="stockImagesPreviewModal" tabindex="-1" aria-labelledby="stockImagesPreviewModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="stockImagesPreviewModalLabel">Stock Images</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="stockImagesPreviewBody">
+                    <div class="text-center py-4 text-muted">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .stock-preview-item {
+            border: 1px solid #e6e3dc;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 14px;
+        }
+        .stock-preview-item h6 {
+            margin: 0 0 4px;
+            font-weight: 700;
+        }
+        .stock-preview-meta {
+            color: #6f6a63;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+        .stock-preview-images {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .stock-preview-images a {
+            display: block;
+        }
+        .stock-preview-images img {
+            width: 110px;
+            height: 110px;
+            object-fit: cover;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 3px;
+            background: #fff;
+        }
+        .stock-preview-empty {
+            color: #999;
+            font-size: 13px;
+        }
+    </style>
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Delete button handler
@@ -243,6 +304,56 @@
                 button.addEventListener('click', function() {
                     const formAction = this.getAttribute('data-form-action');
                     deleteForm.action = formAction;
+                });
+            });
+
+            // Preview stock images
+            const previewModalEl = document.getElementById('stockImagesPreviewModal');
+            const previewBody = document.getElementById('stockImagesPreviewBody');
+            const previewTitle = document.getElementById('stockImagesPreviewModalLabel');
+            const previewModal = previewModalEl ? new bootstrap.Modal(previewModalEl) : null;
+
+            document.querySelectorAll('.previewStockImagesBtn').forEach(button => {
+                button.addEventListener('click', function () {
+                    const saleId = this.getAttribute('data-sale-id');
+                    const billNo = this.getAttribute('data-bill-no') || '';
+                    previewTitle.textContent = billNo ? ('Stock Images — ' + billNo) : 'Stock Images';
+                    previewBody.innerHTML = '<div class="text-center py-4 text-muted">Loading...</div>';
+                    previewModal.show();
+
+                    fetch(`{{ url('/sales/preview-stock-images') }}/${saleId}`)
+                        .then(response => response.json())
+                        .then(data => {
+                            if (!data.success || !data.items || data.items.length === 0) {
+                                previewBody.innerHTML = '<div class="text-center py-4 text-muted">No products found on this invoice.</div>';
+                                return;
+                            }
+
+                            let html = '';
+                            data.items.forEach(function (item) {
+                                html += '<div class="stock-preview-item">';
+                                html += '<h6>' + (item.name || 'Product') + '</h6>';
+                                html += '<div class="stock-preview-meta">SKU: ' + (item.sku || '-') +
+                                    (item.quantity ? (' | Qty: ' + item.quantity) : '') + '</div>';
+
+                                if (item.images && item.images.length) {
+                                    html += '<div class="stock-preview-images">';
+                                    item.images.forEach(function (img) {
+                                        const src = img.startsWith('http') ? img : ('{{ asset("") }}' + img.replace(/^\/+/, ''));
+                                        html += `<a href="${src}" target="_blank"><img src="${src}" alt="${item.name || 'stock'}"></a>`;
+                                    });
+                                    html += '</div>';
+                                } else {
+                                    html += '<div class="stock-preview-empty">No images for this stock item.</div>';
+                                }
+                                html += '</div>';
+                            });
+
+                            previewBody.innerHTML = html;
+                        })
+                        .catch(function () {
+                            previewBody.innerHTML = '<div class="text-center py-4 text-danger">Failed to load images.</div>';
+                        });
                 });
             });
 

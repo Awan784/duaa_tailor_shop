@@ -42,6 +42,7 @@ Route::group(['middleware' => 'auth'], function () {
     Route::post('sales/status/change', [SaleController::class, 'SaleStatusChange'])->name('sale.status.change');
     Route::get('/sales/upload-images/{id}', [SaleController::class, 'uploadImages'])->name('sales.uploadImages');
     Route::post('/sales/upload-images/store', [SaleController::class, 'storeUploadedImages'])->name('sales.storeUploadedImages');
+    Route::get('/sales/preview-stock-images/{id}', [SaleController::class, 'previewStockImages'])->name('sales.previewStockImages');
 
 
 

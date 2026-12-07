@@ -376,6 +376,46 @@ class SaleController extends Controller
     }
 
 
+    public function previewStockImages($id)
+    {
+        $sale = Sale::findOrFail($id);
+        $products = json_decode($sale->products, true) ?: [];
+        $items = [];
+
+        foreach ($products as $product) {
+            $stockId = $product['product_id'] ?? null;
+            if (!$stockId) {
+                continue;
+            }
+
+            $stock = Stock::find($stockId);
+            if (!$stock) {
+                continue;
+            }
+
+            $images = [];
+            if (!empty($stock->images)) {
+                $decoded = json_decode($stock->images, true);
+                if (is_array($decoded)) {
+                    $images = array_values(array_filter($decoded));
+                }
+            }
+
+            $items[] = [
+                'name' => $stock->name,
+                'sku' => $product['sku'] ?? $stock->sku,
+                'quantity' => $product['quantity'] ?? null,
+                'images' => $images,
+            ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'bill_no' => $sale->bill_no,
+            'items' => $items,
+        ]);
+    }
+
     public function uploadImages($id)
     {
         $sale = Sale::findOrFail($id);
