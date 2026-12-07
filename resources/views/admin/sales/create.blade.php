@@ -113,7 +113,7 @@
                                       
                                         <div class="col-md-6 mt-3">
                                             <label class="form-label" for="warehouse_id">Warehouse</label>
-                                            <select name="warehouse_id" class="form-control select2-select" id="warehouse_id">
+                                            <select name="warehouse_id" class="form-control select2-select" id="warehouse_id" required>
                                                 <option value="">Select Warehouse</option>
                                                 @foreach ($warehouses as $wh)
                                                     <option value="{{ $wh->id }}">{{ $wh->name }}</option>
@@ -420,34 +420,45 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
 
     });
-$('#sub_category').on('change', function () {
+function loadProducts() {
     const categoryId = $('#category_id').val();
-    const subCategoryId = $(this).val();
+    const subCategoryId = $('#sub_category').val();
+    const warehouseId = $('#warehouse_id').val();
 
     if (!categoryId || !subCategoryId) {
         return;
     }
 
+    if (!warehouseId) {
+        $('#product_id').html('<option value="">Select Warehouse first</option>').trigger('change.select2');
+        return;
+    }
+
     $('#product_id').html('<option value="">Loading...</option>');
 
-    fetch(`{{ url('/get-products') }}/${categoryId}/${subCategoryId}`)
+    fetch(`{{ url('/get-products') }}/${categoryId}/${subCategoryId}?warehouse_id=${warehouseId}`)
         .then(response => response.json())
         .then(data => {
             let options = '<option value="">Select Product</option>';
-            data.forEach(function (product) {
-                options += `<option value="${product.id}" data-name="${product.name}" data-price="${product.purchase_price}" data-quantity="${product.remaining_quantity}" data-sku="${product.sku}">
-                    ${product.name} (price: ${product.purchase_price}, Qty: ${product.remaining_quantity}, Sku: ${product.sku})
-                </option>`;
-            });
-
-            // ✅ Correct jQuery + Select2 update
+            if (!data.length) {
+                options = '<option value="">No products in this warehouse</option>';
+            } else {
+                data.forEach(function (product) {
+                    options += `<option value="${product.id}" data-name="${product.name}" data-price="${product.purchase_price}" data-quantity="${product.remaining_quantity}" data-sku="${product.sku}">
+                        ${product.name} (price: ${product.purchase_price}, Qty: ${product.remaining_quantity}, Sku: ${product.sku})
+                    </option>`;
+                });
+            }
             $('#product_id').html(options).trigger('change.select2');
         })
         .catch(error => {
             console.error('Error fetching products:', error);
             $('#product_id').html('<option value="">Error loading products</option>').trigger('change.select2');
         });
-});
+}
+
+$('#sub_category').on('change', loadProducts);
+$('#warehouse_id').on('change', loadProducts);
 });
   
 </script>

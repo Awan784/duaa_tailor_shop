@@ -214,9 +214,12 @@ class StockController extends Controller
 
     public function getProducts($categoryId, $subCategoryId)
     {
+        $warehouseId = request()->query('warehouse_id');
+
         $products = Stock::where('category_id', $categoryId)
             ->where('sub_category', $subCategoryId)
-            ->where('quantity', '>', 0) // optional: only show stock with quantity
+            ->where('quantity', '>', 0)
+            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->get()
             ->map(function ($product) {
                 return [
