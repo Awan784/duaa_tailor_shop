@@ -59,10 +59,6 @@
                                             <input name="sku" type="text" value="{{old('sku') ? old('sku') : $edit->sku }}" class="form-control {{ $errors->first('sku', 'has-error') }}" id="sku" placeholder="SKU" readonly/>
                                             {!! $errors->first('sku', '<span class="text-danger help-block">:message</span>') !!}
                                         </div>
-                                        <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="purchase_price">Purchase Price</label>
-                                            <input name="purchase_price" value="{{old('purchase_price') ? old('purchase_price') : $edit->purchase_price }}" type="text" class="form-control" id="purchase_price" placeholder="Purchase Price" required/>
-                                        </div>
                                        <div class="col-md-6 mt-3">
     <label class="form-label" for="sub_category">Sub Category</label>
     <select name="sub_category" class="form-control" id="sub_category" required>
@@ -75,28 +71,43 @@
     </select>
 </div>
                                         <div class="col-md-12 mt-3">
-                                            <label class="form-label">Warehouse Quantities</label>
+                                            <label class="form-label">Warehouse Qty & Purchase Price</label>
                                             <div class="row">
                                                 @php
-                                                    $warehouseQtyMap = $edit->warehouseStocks->pluck('quantity', 'warehouse_id');
+                                                    $warehouseMap = $edit->warehouseStocks->keyBy('warehouse_id');
                                                 @endphp
                                                 @foreach ($warehouses as $wh)
+                                                    @php $whRow = $warehouseMap[$wh->id] ?? null; @endphp
                                                     <div class="col-md-6 mt-2">
-                                                        <label class="form-label" for="warehouse_qty_{{ $wh->id }}">{{ $wh->name }}</label>
-                                                        <input
-                                                            type="number"
-                                                            step="any"
-                                                            min="0"
-                                                            class="form-control"
-                                                            id="warehouse_qty_{{ $wh->id }}"
-                                                            name="warehouse_qty[{{ $wh->id }}]"
-                                                            value="{{ old('warehouse_qty.'.$wh->id, $warehouseQtyMap[$wh->id] ?? 0) }}"
-                                                            placeholder="Qty"
-                                                        >
+                                                        <div class="border rounded p-3 h-100">
+                                                            <strong class="d-block mb-2">{{ $wh->name }}</strong>
+                                                            <label class="form-label" for="warehouse_qty_{{ $wh->id }}">Quantity</label>
+                                                            <input
+                                                                type="number"
+                                                                step="any"
+                                                                min="0"
+                                                                class="form-control mb-2"
+                                                                id="warehouse_qty_{{ $wh->id }}"
+                                                                name="warehouse_data[{{ $wh->id }}][quantity]"
+                                                                value="{{ old('warehouse_data.'.$wh->id.'.quantity', $whRow->quantity ?? 0) }}"
+                                                                placeholder="Qty"
+                                                            >
+                                                            <label class="form-label" for="warehouse_price_{{ $wh->id }}">Purchase Price</label>
+                                                            <input
+                                                                type="number"
+                                                                step="0.0001"
+                                                                min="0"
+                                                                class="form-control"
+                                                                id="warehouse_price_{{ $wh->id }}"
+                                                                name="warehouse_data[{{ $wh->id }}][purchase_price]"
+                                                                value="{{ old('warehouse_data.'.$wh->id.'.purchase_price', $whRow->purchase_price ?? $edit->purchase_price ?? 0) }}"
+                                                                placeholder="Purchase Price"
+                                                            >
+                                                        </div>
                                                     </div>
                                                 @endforeach
                                             </div>
-                                            <small class="text-muted">Same product/SKU can have qty in multiple warehouses (no duplicate stock entry).</small>
+                                            <small class="text-muted">Same product/SKU can have different qty and purchase price per warehouse.</small>
                                         </div>
                                         {{-- <div class="col-md-6 mt-3">
                                             <label class="form-label" for="detail">Detail</label>

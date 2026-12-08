@@ -64,30 +64,40 @@
                                       <option value="">Select a subcategory</option>
                                   </select>
                               </div>
-                                        <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="purchase_price">Purchase Price</label>
-                                            <input name="purchase_price" type="number" step="0.0001" value="{{ old('purchase_price') }}" class="form-control" id="purchase_price" placeholder="Purchase Price" required/>
-                                        </div>
                                         <div class="col-md-12 mt-3">
-                                            <label class="form-label">Warehouse Quantities</label>
+                                            <label class="form-label">Warehouse Qty & Purchase Price</label>
                                             <div class="row">
                                                 @foreach ($warehouses as $wh)
                                                     <div class="col-md-6 mt-2">
-                                                        <label class="form-label" for="warehouse_qty_{{ $wh->id }}">{{ $wh->name }}</label>
-                                                        <input
-                                                            type="number"
-                                                            step="any"
-                                                            min="0"
-                                                            class="form-control"
-                                                            id="warehouse_qty_{{ $wh->id }}"
-                                                            name="warehouse_qty[{{ $wh->id }}]"
-                                                            value="{{ old('warehouse_qty.'.$wh->id, 0) }}"
-                                                            placeholder="Qty"
-                                                        >
+                                                        <div class="border rounded p-3 h-100">
+                                                            <strong class="d-block mb-2">{{ $wh->name }}</strong>
+                                                            <label class="form-label" for="warehouse_qty_{{ $wh->id }}">Quantity</label>
+                                                            <input
+                                                                type="number"
+                                                                step="any"
+                                                                min="0"
+                                                                class="form-control mb-2"
+                                                                id="warehouse_qty_{{ $wh->id }}"
+                                                                name="warehouse_data[{{ $wh->id }}][quantity]"
+                                                                value="{{ old('warehouse_data.'.$wh->id.'.quantity', 0) }}"
+                                                                placeholder="Qty"
+                                                            >
+                                                            <label class="form-label" for="warehouse_price_{{ $wh->id }}">Purchase Price</label>
+                                                            <input
+                                                                type="number"
+                                                                step="0.0001"
+                                                                min="0"
+                                                                class="form-control"
+                                                                id="warehouse_price_{{ $wh->id }}"
+                                                                name="warehouse_data[{{ $wh->id }}][purchase_price]"
+                                                                value="{{ old('warehouse_data.'.$wh->id.'.purchase_price', 0) }}"
+                                                                placeholder="Purchase Price"
+                                                            >
+                                                        </div>
                                                     </div>
                                                 @endforeach
                                             </div>
-                                            <small class="text-muted">Same product/SKU can have qty in multiple warehouses (no duplicate stock entry).</small>
+                                            <small class="text-muted">Same product/SKU can have different qty and purchase price per warehouse.</small>
                                         </div>
                                         {{-- <div class="col-md-6 mt-3">
                                             <label class="form-label" for="detail">Detail</label>

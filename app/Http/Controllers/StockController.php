@@ -53,12 +53,12 @@ class StockController extends Controller
             $qty = $qtyFn($s);
             return $qty > 0 && $qty <= 5;
         })->count();
-        $availableCost = (float) $statsStocks->sum(function ($s) use ($qtyFn) {
+        $availableCost = (float) $statsStocks->sum(function ($s) use ($qtyFn, $warehouseId) {
             $qty = $qtyFn($s);
             if ($qty <= 0) {
                 return 0;
             }
-            return $qty * (float) $s->purchase_price;
+            return $qty * $s->warehousePurchasePrice($warehouseId ?: null);
         });
         $availableQty = (float) $statsStocks->sum(function ($s) use ($qtyFn) {
             $qty = $qtyFn($s);
@@ -263,7 +263,7 @@ class StockController extends Controller
                 'name' => $product->name,
                 'sale_price' => $product->sale_price,
                 'remaining_quantity' => $product->remaining_quantity($warehouseId ?: null),
-                'purchase_price' => $product->purchase_price,
+                'purchase_price' => $product->warehousePurchasePrice($warehouseId ?: null),
                 'sku' => $product->sku,
             ];
         });
@@ -279,10 +279,10 @@ class StockController extends Controller
     {
         $this->validate($request, [
             'sku' => 'required|unique:stocks',
-            'warehouse_qty' => 'array',
+            'warehouse_data' => 'array',
         ]);
 
-        $requestData = $request->except(['warehouse_qty', 'images']);
+        $requestData = $request->except(['warehouse_data', 'warehouse_qty', 'warehouse_price', 'images']);
         $images = [];
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $file) {
@@ -294,9 +294,10 @@ class StockController extends Controller
         $requestData['images'] = count($images) ? json_encode($images) : '';
         $requestData['warehouse_id'] = null;
         $requestData['quantity'] = 0;
+        $requestData['purchase_price'] = 0;
 
         $stock = Stock::create($requestData);
-        $stock->syncWarehouseQuantities($request->input('warehouse_qty', []));
+        $stock->syncWarehouseQuantities($request->input('warehouse_data', []));
 
         return back();
     }
@@ -329,10 +330,10 @@ class StockController extends Controller
     {
         $this->validate($request, [
             'sku' => 'required|unique:stocks,sku,' . $id,
-            'warehouse_qty' => 'array',
+            'warehouse_data' => 'array',
         ]);
 
-        $requestData = $request->except(['warehouse_qty', 'images', 'already_images', '_method', '_token']);
+        $requestData = $request->except(['warehouse_data', 'warehouse_qty', 'warehouse_price', 'images', 'already_images', '_method', '_token']);
         $images = $request->input('already_images') ? json_decode($request->input('already_images')) : [];
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $file) {
@@ -341,11 +342,11 @@ class StockController extends Controller
             }
         }
         $requestData['images'] = count($images) ? json_encode($images) : '';
-        unset($requestData['quantity'], $requestData['warehouse_id']);
+        unset($requestData['quantity'], $requestData['warehouse_id'], $requestData['purchase_price']);
 
         $edit = Stock::find($id);
         $edit->update($requestData);
-        $edit->syncWarehouseQuantities($request->input('warehouse_qty', []));
+        $edit->syncWarehouseQuantities($request->input('warehouse_data', []));
 
         return redirect()->route('stocks.index');
     }

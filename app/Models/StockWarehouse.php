@@ -8,7 +8,7 @@ class StockWarehouse extends Model
 {
     protected $table = 'stock_warehouse';
 
-    protected $fillable = ['stock_id', 'warehouse_id', 'quantity'];
+    protected $fillable = ['stock_id', 'warehouse_id', 'quantity', 'purchase_price'];
 
     public function stock()
     {

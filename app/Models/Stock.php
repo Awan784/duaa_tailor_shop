@@ -80,21 +80,79 @@ class Stock extends Model
     }
 
     /**
-     * Sync warehouse quantities from form input: [warehouse_id => qty]
+     * Purchase price for a warehouse (falls back to stock-level price).
      */
-    public function syncWarehouseQuantities(array $warehouseQtys): void
+    public function warehousePurchasePrice($warehouseId = null): float
     {
-        foreach ($warehouseQtys as $warehouseId => $qty) {
-            $warehouseId = (int) $warehouseId;
-            if ($warehouseId <= 0) {
-                continue;
-            }
-            $qty = is_numeric($qty) ? (float) $qty : 0;
+        if ($warehouseId) {
+            $row = $this->relationLoaded('warehouseStocks')
+                ? $this->warehouseStocks->firstWhere('warehouse_id', (int) $warehouseId)
+                : $this->warehouseStocks()->where('warehouse_id', $warehouseId)->first();
 
-            StockWarehouse::updateOrCreate(
-                ['stock_id' => $this->id, 'warehouse_id' => $warehouseId],
-                ['quantity' => $qty]
-            );
+            if ($row && is_numeric($row->purchase_price)) {
+                return (float) $row->purchase_price;
+            }
+        }
+
+        return (float) ($this->purchase_price ?? 0);
+    }
+
+    /**
+     * Sync warehouse qty + purchase price.
+     * Accepts either:
+     * - warehouse_data[id][quantity|purchase_price]
+     * - warehouse_qty[id] + warehouse_price[id] (legacy)
+     */
+    public function syncWarehouseQuantities(array $warehouseData, array $warehousePrices = []): void
+    {
+        // Normalize: if values are scalars, treat as qty map + optional price map
+        $isNested = false;
+        foreach ($warehouseData as $value) {
+            if (is_array($value)) {
+                $isNested = true;
+                break;
+            }
+        }
+
+        if ($isNested) {
+            foreach ($warehouseData as $warehouseId => $row) {
+                $warehouseId = (int) $warehouseId;
+                if ($warehouseId <= 0 || !is_array($row)) {
+                    continue;
+                }
+                $qty = is_numeric($row['quantity'] ?? null) ? (float) $row['quantity'] : 0;
+                $price = is_numeric($row['purchase_price'] ?? null) ? (float) $row['purchase_price'] : 0;
+
+                StockWarehouse::updateOrCreate(
+                    ['stock_id' => $this->id, 'warehouse_id' => $warehouseId],
+                    ['quantity' => $qty, 'purchase_price' => $price]
+                );
+            }
+        } else {
+            foreach ($warehouseData as $warehouseId => $qty) {
+                $warehouseId = (int) $warehouseId;
+                if ($warehouseId <= 0) {
+                    continue;
+                }
+                $qty = is_numeric($qty) ? (float) $qty : 0;
+                $price = is_numeric($warehousePrices[$warehouseId] ?? null)
+                    ? (float) $warehousePrices[$warehouseId]
+                    : 0;
+
+                StockWarehouse::updateOrCreate(
+                    ['stock_id' => $this->id, 'warehouse_id' => $warehouseId],
+                    ['quantity' => $qty, 'purchase_price' => $price]
+                );
+            }
+        }
+
+        // Keep stock-level purchase_price as first non-zero warehouse price (legacy/reports)
+        $firstPrice = $this->warehouseStocks()
+            ->where('purchase_price', '>', 0)
+            ->orderBy('warehouse_id')
+            ->value('purchase_price');
+        if ($firstPrice !== null) {
+            $this->purchase_price = $firstPrice;
         }
 
         $this->syncTotalQuantity();

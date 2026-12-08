@@ -204,13 +204,23 @@
                                                                 @endphp
                                                                 @if($whRows->isNotEmpty())
                                                                     @foreach($whRows as $whRow)
-                                                                        <div>{{ $whRow->warehouse->name ?? 'Warehouse' }}: {{ rtrim(rtrim(number_format((float) $whRow->quantity, 3, '.', ''), '0'), '.') }}</div>
+                                                                        <div>
+                                                                            {{ $whRow->warehouse->name ?? 'Warehouse' }}:
+                                                                            {{ rtrim(rtrim(number_format((float) $whRow->quantity, 3, '.', ''), '0'), '.') }}
+                                                                            @ {{ number_format((float) ($whRow->purchase_price ?? 0), 2) }}
+                                                                        </div>
                                                                     @endforeach
                                                                 @else
                                                                     -
                                                                 @endif
                                                             </td>
-                                                            <td>{{ number_format((float) $data->purchase_price, 2) }}</td>
+                                                            <td>
+                                                                @if(!empty($warehouseId))
+                                                                    {{ number_format((float) $data->warehousePurchasePrice($warehouseId), 2) }}
+                                                                @else
+                                                                    {{ number_format((float) $data->purchase_price, 2) }}
+                                                                @endif
+                                                            </td>
                                                             <td>
                                                                 @if(!empty($warehouseId))
                                                                     {{ $data->remaining_quantity($warehouseId) }}
