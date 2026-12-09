@@ -44,9 +44,22 @@
                                             {!! $errors->first('name', '<span class="text-danger">:message</span>') !!}
                                         </div>
                                         <div class="col-md-6 mt-3">
-                                            <label class="form-label" for="email">Email</label>
-                                            <input name="email" type="email" class="form-control {{ $errors->first('email', 'has-error') }}" id="email" value="{{$edit->email}}" placeholder="Email" required/>
+                                            <label class="form-label" for="email">Email (optional if phone)</label>
+                                            <input name="email" type="email" class="form-control {{ $errors->first('email', 'has-error') }}" id="email" value="{{ old('email', $edit->email) }}" placeholder="Email"/>
                                             {!! $errors->first('email', '<span class="text-danger">:message</span>') !!}
+                                        </div>
+                                        <div class="col-md-6 mt-3">
+                                            <label class="form-label" for="phone">Phone (optional if email)</label>
+                                            <input name="phone" type="text" class="form-control {{ $errors->first('phone', 'has-error') }}" id="phone" value="{{ old('phone', $edit->phone) }}" placeholder="Phone"/>
+                                            {!! $errors->first('phone', '<span class="text-danger">:message</span>') !!}
+                                        </div>
+                                        <div class="col-md-6 mt-3">
+                                            <label class="form-label" for="user_type">Role</label>
+                                            <select name="user_type" id="user_type" class="form-control" required>
+                                                @foreach ($roles as $value => $label)
+                                                    <option value="{{ $value }}" {{ (string) old('user_type', $edit->user_type) === (string) $value ? 'selected' : '' }}>{{ $label }}</option>
+                                                @endforeach
+                                            </select>
                                         </div>
                                         <div class="col-md-6 mt-3">
                                             <label class="form-label" for="password">Password (Empty mean old password)</label>

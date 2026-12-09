@@ -30,6 +30,16 @@ class Sale extends Model
     {
         return $this->belongsToMany(Shipment::class, 'shipment_sale')->withTimestamps();
     }
+
+    public function workOrder()
+    {
+        return $this->hasOne(SaleWorkOrder::class, 'sale_id');
+    }
+
+    public function workLogs()
+    {
+        return $this->hasMany(SaleWorkLog::class, 'sale_id')->orderBy('id');
+    }
     public function ledgerAmount()
     {
         return $this->ledger->sum('amount');

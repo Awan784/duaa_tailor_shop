@@ -4,13 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
-    /**
-     * Constructor to apply .
-     */
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
@@ -21,81 +18,93 @@ class UserController extends Controller
         });
     }
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
-        $totalData = User::where('user_type', 2)->latest()->get();
+        $totalData = User::whereIn('user_type', [
+            User::TYPE_STAFF,
+            User::TYPE_CUTTER,
+            User::TYPE_STITCHER,
+            User::TYPE_CHECKER,
+        ])->latest()->get();
+
         return view('admin.users.index', compact('totalData'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        return view('admin.users.create');
+        $roles = User::roleOptions();
+        return view('admin.users.create', compact('roles'));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request)
     {
         $this->validate($request, [
             'name' => 'required',
-            'email' => 'required|email|unique:users',
+            'email' => 'nullable|email|unique:users,email',
+            'phone' => 'nullable|string|max:30|unique:users,phone',
             'password' => 'required',
+            'user_type' => ['required', Rule::in(array_keys(User::roleOptions()))],
         ]);
-        $requestData = $request->only(['name', 'email', 'password']);
-        $requestData['user_type'] = 2;
-        User::create($requestData);
-        return redirect()->route('user.index');
+
+        if (!$request->filled('email') && !$request->filled('phone')) {
+            return back()->withInput()->withErrors(['email' => 'Email or phone is required.']);
+        }
+
+        User::create([
+            'name' => $request->name,
+            'email' => $request->filled('email') ? $request->email : null,
+            'phone' => $request->filled('phone') ? $request->phone : null,
+            'password' => $request->password,
+            'user_type' => (int) $request->user_type,
+        ]);
+
+        return redirect()->route('user.index')->with('success', 'User created.');
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show($id)
     {
         //
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit($id)
     {
-        $edit = User::find($id);
-        return view('admin.users.update', compact('edit'));
+        $edit = User::findOrFail($id);
+        $roles = User::roleOptions();
+        return view('admin.users.update', compact('edit', 'roles'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(Request $request, $id)
     {
+        $user = User::findOrFail($id);
+
         $this->validate($request, [
             'name' => 'required',
-            'email' => 'required|email|unique:users,email,' . $id,
+            'email' => 'nullable|email|unique:users,email,' . $id,
+            'phone' => 'nullable|string|max:30|unique:users,phone,' . $id,
+            'user_type' => ['required', Rule::in(array_keys(User::roleOptions()))],
         ]);
-        $user = User::find($id);
-        $requestData = $request->only(['name', 'email']);
-        if ($request->filled('password')) {
-            $requestData['password'] = $request->password;
+
+        if (!$request->filled('email') && !$request->filled('phone')) {
+            return back()->withInput()->withErrors(['email' => 'Email or phone is required.']);
         }
-        $user->update($requestData);
-        return redirect()->route('user.index');
+
+        $data = [
+            'name' => $request->name,
+            'email' => $request->filled('email') ? $request->email : null,
+            'phone' => $request->filled('phone') ? $request->phone : null,
+            'user_type' => (int) $request->user_type,
+        ];
+        if ($request->filled('password')) {
+            $data['password'] = $request->password;
+        }
+
+        $user->update($data);
+        return redirect()->route('user.index')->with('success', 'User updated.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy($id)
     {
-        $user = User::find($id);
-        $user->delete();
-        return redirect()->route('user.index');
+        User::findOrFail($id)->delete();
+        return redirect()->route('user.index')->with('success', 'User deleted.');
     }
 }

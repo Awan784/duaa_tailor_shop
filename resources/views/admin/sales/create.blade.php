@@ -120,6 +120,15 @@
                                                 @endforeach
                                             </select>
                                         </div>
+                                        <div class="col-md-6 mt-3">
+                                            <label class="form-label" for="cutter_id">Assign Cutter</label>
+                                            <select name="cutter_id" class="form-control select2-select" id="cutter_id">
+                                                <option value="">Select Cutter (optional)</option>
+                                                @foreach ($cutters as $cutter)
+                                                    <option value="{{ $cutter->id }}">{{ $cutter->name }}@if($cutter->phone) ({{ $cutter->phone }})@endif</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
 
                                         <div class="col-md-12 mt-3">
                                             <label class="form-label" for="product_id">Products</label>

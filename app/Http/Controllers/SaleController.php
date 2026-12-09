@@ -10,10 +10,17 @@ use App\Models\Ledger;
 use App\Models\StockCategory;
 use App\Models\StockSubCategory;
 use App\Models\Warehouse;
+use App\Models\User;
+use App\Models\SaleWorkOrder;
+use App\Services\SaleWorkOrderService;
 use Illuminate\Http\Request;
 
 class SaleController extends Controller
 {
+    public function __construct(protected SaleWorkOrderService $workOrderService)
+    {
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -22,6 +29,7 @@ class SaleController extends Controller
         $sku = trim((string) $request->query('sku', ''));
 
         $totalData = Sale::query()
+            ->with(['workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker'])
             ->when($sku !== '', function ($q) use ($sku) {
                 // Primary filter: SKU stored in sales.products JSON (most reliable for this screen)
                 $q->whereRaw(
@@ -44,7 +52,7 @@ class SaleController extends Controller
 
         // Manually load users if relationship doesn't work
         $userIds = $totalData->pluck('created_by')->filter()->unique();
-        $users = \App\Models\User::whereIn('id', $userIds)->get()->keyBy('id');
+        $users = User::whereIn('id', $userIds)->get()->keyBy('id');
 
         // Attach users to sales
         $totalData->each(function ($sale) use ($users) {
@@ -53,15 +61,42 @@ class SaleController extends Controller
             }
         });
 
-        return view('admin.sales.index', compact('totalData', 'sku'));
+        $cutters = User::cutters();
+
+        $stats = [
+            'total' => $totalData->count(),
+            'inProcessing' => $totalData->where('status', 'Inprocessing')->count(),
+            'completed' => $totalData->where('status', 'Completed')->count(),
+            'netTotal' => (float) $totalData->sum(fn ($s) => (float) $s->net_total),
+            'workCutting' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'cutter')->count(),
+            'workStitching' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'stitcher')->count(),
+            'workChecking' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'checker')->count(),
+            'workDone' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'work_completed')->count(),
+        ];
+
+        return view('admin.sales.index', compact('totalData', 'sku', 'cutters', 'stats'));
     }
 
 
     public function print($id)
     {
-        $sale = Sale::find($id);
+        $sale = Sale::with('customer')->findOrFail($id);
 
-        return view('admin.sales.print', compact('sale'));
+        return view('admin.sales.agreement', compact('sale'));
+    }
+
+    public function agreement($id)
+    {
+        $sale = Sale::with('customer')->findOrFail($id);
+
+        return view('admin.sales.agreement', compact('sale'));
+    }
+
+    public function sizes($id)
+    {
+        $sale = Sale::with('customer')->findOrFail($id);
+
+        return view('admin.sales.sizes', compact('sale'));
     }
 
     /**
@@ -82,7 +117,8 @@ class SaleController extends Controller
             $bill_no = "DUAA-1000";
         }
         $warehouses = Warehouse::orderBy('name')->get();
-        return view('admin.sales.create', compact('customers', 'tailors', 'stocks', 'bill_no', 'expense', 'category', 'warehouses'));
+        $cutters = User::cutters();
+        return view('admin.sales.create', compact('customers', 'tailors', 'stocks', 'bill_no', 'expense', 'category', 'warehouses', 'cutters'));
     }
 
     /**
@@ -90,7 +126,7 @@ class SaleController extends Controller
      */
     public function store(Request $request)
     {
-        $requestData = $request->all();
+        $requestData = $request->except(['cutter_id']);
         // Ensure created_by is set to the authenticated user's ID
         $requestData['created_by'] = auth()->id();
         $sale = Sale::create($requestData);
@@ -100,6 +136,13 @@ class SaleController extends Controller
             $sale->created_by = auth()->id();
             $sale->save();
         }
+
+        if ($request->filled('cutter_id')) {
+            $this->workOrderService->assignCutter($sale, (int) $request->cutter_id);
+        } else {
+            $this->workOrderService->ensureOrder($sale);
+        }
+
         // stock quantity - deduct from selected warehouse
         $products = json_decode($requestData['products'], true);
         $warehouseId = $requestData['warehouse_id'] ?? $sale->warehouse_id;
@@ -150,7 +193,68 @@ class SaleController extends Controller
         $edit = Sale::find($id);
 
         $warehouses = Warehouse::orderBy('name')->get();
-        return view('admin.sales.update', compact('category', 'customers', 'tailors', 'stocks', 'edit', 'expense', 'warehouses'));
+        $cutters = User::cutters();
+        $edit->load('workOrder');
+        return view('admin.sales.update', compact('category', 'customers', 'tailors', 'stocks', 'edit', 'expense', 'warehouses', 'cutters'));
+    }
+
+    public function assignCutter(Request $request, $id)
+    {
+        $request->validate([
+            'cutter_id' => 'required|exists:users,id',
+        ]);
+
+        $sale = Sale::findOrFail($id);
+        $order = $sale->workOrder;
+
+        if ($order && !in_array($order->current_stage, [SaleWorkOrder::STAGE_PENDING, SaleWorkOrder::STAGE_CUTTER], true)) {
+            return back()->withErrors(['cutter_id' => 'Work already moved past cutter stage.']);
+        }
+
+        $this->workOrderService->assignCutter($sale, (int) $request->cutter_id);
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => 'Cutter assigned.']);
+        }
+
+        return back()->with('success', 'Cutter assigned.');
+    }
+
+    public function workTimeline($id)
+    {
+        $sale = Sale::with([
+            'customer',
+            'workOrder.cutter',
+            'workOrder.stitcher',
+            'workOrder.checker',
+            'workLogs.user',
+        ])->findOrFail($id);
+
+        $order = $sale->workOrder;
+        $logs = $sale->workLogs->map(function ($log) {
+            return [
+                'stage' => $log->stage,
+                'status' => $log->status,
+                'user' => $log->user->name ?? '-',
+                'price' => $log->price,
+                'notes' => $log->notes,
+                'images' => $log->images_list,
+                'completed_at' => optional($log->completed_at)->format('Y-m-d H:i'),
+                'created_at' => optional($log->created_at)->format('Y-m-d H:i'),
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'bill_no' => $sale->bill_no,
+            'customer' => $sale->customer->name ?? '-',
+            'stage' => $order?->current_stage,
+            'stage_label' => $order?->stageLabel() ?? 'Not Assigned',
+            'cutter' => $order?->cutter?->name,
+            'stitcher' => $order?->stitcher?->name,
+            'checker' => $order?->checker?->name,
+            'logs' => $logs,
+        ]);
     }
 
     /**

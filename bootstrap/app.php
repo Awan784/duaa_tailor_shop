@@ -11,7 +11,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        //
+        $middleware->alias([
+            'not.worker' => \App\Http\Middleware\RedirectIfWorker::class,
+            'worker' => \App\Http\Middleware\EnsureWorker::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

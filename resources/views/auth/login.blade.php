@@ -386,25 +386,25 @@
                     @csrf
 
                     <div class="field">
-                        <label for="email">Email</label>
+                        <label for="login">Email or Phone</label>
                         <div class="field-wrap">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                                 <path d="M4 6h16v12H4z"></path>
                                 <path d="m4 7 8 6 8-6"></path>
                             </svg>
                             <input
-                                id="email"
-                                type="email"
-                                class="@error('email') is-invalid @enderror"
-                                name="email"
-                                value="{{ old('email') }}"
+                                id="login"
+                                type="text"
+                                class="@error('login') is-invalid @enderror"
+                                name="login"
+                                value="{{ old('login') }}"
                                 required
-                                autocomplete="email"
+                                autocomplete="username"
                                 autofocus
-                                placeholder="Enter your email"
+                                placeholder="Email or phone number"
                             >
                         </div>
-                        @error('email')
+                        @error('login')
                             <span class="invalid-feedback" role="alert">{{ $message }}</span>
                         @enderror
                     </div>

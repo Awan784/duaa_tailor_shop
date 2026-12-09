@@ -74,7 +74,9 @@
                                     <tr>
                                       <th scope="col">Sr#</th>
                                       <th scope="col">Name</th>
+                                      <th scope="col">Role</th>
                                       <th scope="col">Email</th>
+                                      <th scope="col">Phone</th>
                                       <th scope="col">Action</th>
                                     </tr>
                                   </thead>
@@ -83,7 +85,9 @@
                                       <tr>
                                         <td>{{$key+1}}</td>
                                         <th scope="row">{{$data->name}}</th>
-                                        <td>{{$data->email}}</td>
+                                        <td>{{ $data->roleLabel() }}</td>
+                                        <td>{{$data->email ?: '-'}}</td>
+                                        <td>{{$data->phone ?: '-'}}</td>
                                         <td class="td-width">
                                           <a href="{{ route('user.edit',$data->id)}}" class="btn btn-dark btn-sm">
                                             <i class="fa fa-edit"></i>
