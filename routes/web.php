@@ -31,6 +31,7 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('/history', [WorkOrderController::class, 'history'])->name('history');
         Route::get('/{id}', [WorkOrderController::class, 'show'])->name('show');
         Route::post('/{id}/complete', [WorkOrderController::class, 'complete'])->name('complete');
+        Route::post('/{id}/return-to-cutter', [WorkOrderController::class, 'returnToCutter'])->name('returnToCutter');
     });
 
     // Admin / staff panels (workers redirected)

@@ -89,8 +89,11 @@ class WorkOrderController extends Controller
         $order = SaleWorkOrder::findOrFail($id);
         $this->authorizeJob($order, $user);
 
+        $isCutter = $user->workerStage() === SaleWorkOrder::STAGE_CUTTER;
+
         $rules = [
-            'price' => 'required|numeric|min:0',
+            // Cutter price is optional (especially after stitcher return)
+            'price' => ($isCutter ? 'nullable' : 'required') . '|numeric|min:0',
             'notes' => 'nullable|string|max:1000',
             'images' => 'required|array|min:1',
             'images.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:5120',
@@ -106,7 +109,7 @@ class WorkOrderController extends Controller
             $this->service->completeStage(
                 $order,
                 $user,
-                (float) $request->price,
+                (float) ($request->input('price', 0) ?: 0),
                 $request->file('images', []),
                 $request->notes,
                 $request->filled('next_user_id') ? (int) $request->next_user_id : null
@@ -116,6 +119,36 @@ class WorkOrderController extends Controller
         }
 
         return redirect()->route('work.index')->with('success', 'Job submitted successfully.');
+    }
+
+    public function returnToCutter(Request $request, $id)
+    {
+        $user = auth()->user();
+        $order = SaleWorkOrder::findOrFail($id);
+        $this->authorizeJob($order, $user);
+
+        if ($user->workerStage() !== SaleWorkOrder::STAGE_STITCHER) {
+            return back()->withErrors(['error' => 'Only stitcher can return jobs to cutter.']);
+        }
+
+        $request->validate([
+            'notes' => 'required|string|max:1000',
+            'images' => 'required|array|min:1',
+            'images.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+        ]);
+
+        try {
+            $this->service->returnToCutter(
+                $order,
+                $user,
+                $request->file('images', []),
+                $request->notes
+            );
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return back()->withErrors(['error' => $e->getMessage()])->withInput();
+        }
+
+        return redirect()->route('work.index')->with('success', 'Job returned to cutter.');
     }
 
     protected function authorizeJob(SaleWorkOrder $order, User $user): void

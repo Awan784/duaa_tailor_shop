@@ -115,9 +115,38 @@
         @endunless
     </div>
 
-    @if($order->logs->where('status','completed')->count())
+    @php
+        $historyLogs = $order->logs->whereIn('status', ['completed', 'returned'])->values();
+        $latestReturn = $order->logs->where('status', 'returned')->sortByDesc('id')->first();
+    @endphp
+
+    @if($latestReturn && $stage === 'cutter')
+        <div class="section-title">Returned By Stitcher</div>
+        <div class="card" style="border:2px solid #b42318;background:#fff5f5;">
+            <div class="tag-row">
+                <span class="tag" style="background:#b42318;color:#fff;">Returned</span>
+                <span class="tag tag-pending">Fix & forward again</span>
+            </div>
+            <strong>{{ $latestReturn->user->name ?? 'Stitcher' }}</strong>
+            @if($latestReturn->notes)
+                <div style="margin-top:8px;font-weight:600;">{{ $latestReturn->notes }}</div>
+            @endif
+            @if(count($latestReturn->images_list))
+                <div class="img-grid">
+                    @foreach($latestReturn->images_list as $img)
+                        <a href="{{ asset($img) }}" target="_blank">
+                            <img src="{{ asset($img) }}" alt="return">
+                        </a>
+                    @endforeach
+                </div>
+            @endif
+            <div class="muted" style="margin-top:8px;">Your previous price was reset to 0. You can add price again (optional).</div>
+        </div>
+    @endif
+
+    @if($historyLogs->count())
         <div class="section-title">Previous Work</div>
-        @foreach($order->logs->where('status','completed') as $log)
+        @foreach($historyLogs as $log)
             @php
                 $logTag = match ($log->stage) {
                     'cutter' => 'tag-stage-cutter',
@@ -125,12 +154,20 @@
                     'checker' => 'tag-stage-checker',
                     default => 'tag-pending',
                 };
+                $isReturned = $log->status === 'returned';
             @endphp
-            <div class="card work-log">
+            <div class="card work-log" @if($isReturned) style="border-left-color:#b42318;" @endif>
                 <div class="tag-row">
                     <span class="tag {{ $logTag }}">{{ ucfirst($log->stage) }}</span>
-                    <span class="tag tag-done">Done</span>
-                    <span class="tag tag-price">{{ number_format((float)$log->price, 2) }}</span>
+                    @if($isReturned)
+                        <span class="tag" style="background:#b42318;color:#fff;">Returned</span>
+                    @else
+                        <span class="tag tag-done">Done</span>
+                    @endif
+                    {{-- Workers must not see each other's prices --}}
+                    @if(!$isReturned && (int) ($log->user_id ?? 0) === (int) $user->id)
+                        <span class="tag tag-price">{{ number_format((float)$log->price, 2) }}</span>
+                    @endif
                 </div>
                 <strong>{{ $log->user->name ?? '-' }}</strong>
                 @if($log->notes)
@@ -153,12 +190,21 @@
     <div class="card" style="border: 2px solid color-mix(in srgb, var(--accent) 40%, var(--line)); background: linear-gradient(180deg, #fff, var(--accent-soft));">
         <div class="tag-row">
             <span class="tag tag-role">Your turn</span>
-            <span class="tag tag-pending">Photos + Price required</span>
+            @if($stage === 'cutter')
+                <span class="tag tag-pending">Photos required · Price optional</span>
+            @else
+                <span class="tag tag-pending">Photos + Price required</span>
+            @endif
         </div>
         <form action="{{ route('work.complete', $order->id) }}" method="POST" enctype="multipart/form-data">
             @csrf
-            <label for="price">Your Price *</label>
-            <input type="number" step="0.01" min="0" name="price" id="price" value="{{ old('price') }}" required placeholder="Enter price">
+            <label for="price">
+                Your Price @if($stage === 'cutter')(optional)@else*@endif
+            </label>
+            <input type="number" step="0.01" min="0" name="price" id="price"
+                   value="{{ old('price') }}"
+                   @if($stage !== 'cutter') required @endif
+                   placeholder="{{ $stage === 'cutter' ? 'Optional price' : 'Enter price' }}">
 
             <label for="images">Upload Photos *</label>
             <input type="file" name="images[]" id="images" accept="image/*" capture="environment" multiple required>
@@ -193,4 +239,28 @@
             </button>
         </form>
     </div>
+
+    @if($stage === 'stitcher')
+        <div class="section-title">Return To Cutter</div>
+        <div class="card" style="border:2px solid #b42318;background:#fff8f7;">
+            <div class="tag-row">
+                <span class="tag" style="background:#b42318;color:#fff;">Return</span>
+                <span class="tag tag-pending">Photo + comment required</span>
+            </div>
+            <p class="muted" style="margin:0 0 10px;">If cutting has a problem, return this job to cutter. Cutter price will become 0.</p>
+            <form action="{{ route('work.returnToCutter', $order->id) }}" method="POST" enctype="multipart/form-data"
+                  onsubmit="return confirm('Return this job to cutter? Cutter price will be reset to 0.');">
+                @csrf
+                <label for="return_images">Return Photos *</label>
+                <input type="file" name="images[]" id="return_images" accept="image/*" capture="environment" multiple required>
+
+                <label for="return_notes">Return Comment *</label>
+                <textarea name="notes" id="return_notes" rows="3" required placeholder="Why are you returning this job?">{{ old('notes') }}</textarea>
+
+                <button type="submit" class="btn" style="margin-top:16px;background:#b42318;color:#fff;">
+                    ← Return To Cutter
+                </button>
+            </form>
+        </div>
+    @endif
 @endsection

@@ -2,7 +2,11 @@
     $customer = $sale->customer;
     $products = $sale->getProducts() ?? [];
     $cashReceived = (float) $sale->ledgerAmount();
-    $balanceDue = max(0, (float) $sale->net_total - $cashReceived);
+    $stitchingCost = (float) ($sale->workLogs ?? collect())
+        ->where('status', 'completed')
+        ->sum('price');
+    $invoiceTotal = (float) $sale->net_total + $stitchingCost;
+    $balanceDue = max(0, $invoiceTotal - $cashReceived);
     $orderDate = $sale->created_at ? $sale->created_at->format('d-m-Y') : '-';
     $deliveryDate = $sale->date ? \Carbon\Carbon::parse($sale->date)->format('d-m-Y') : '-';
 @endphp
@@ -107,9 +111,11 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php $itemNo = 0; @endphp
                         @forelse ($products as $key => $product)
+                            @php $itemNo++; @endphp
                             <tr>
-                                <td class="center">{{ $key + 1 }}</td>
+                                <td class="center">{{ $itemNo }}</td>
                                 <td>{{ $product['name'] ?? '-' }}</td>
                                 <td class="center">{{ $product['sku'] ?? '-' }}</td>
                                 <td class="center">{{ $product['quantity'] ?? 0 }}</td>
@@ -117,10 +123,26 @@
                                 <td class="right">{{ number_format((float) ($product['quantity'] ?? 0) * (float) ($product['unit_price'] ?? 0), 2) }}</td>
                             </tr>
                         @empty
-                            <tr>
-                                <td colspan="6" class="center muted">No items found<br><span class="ar-th">لا توجد أصناف</span></td>
-                            </tr>
+                            @if($stitchingCost <= 0)
+                                <tr>
+                                    <td colspan="6" class="center muted">No items found<br><span class="ar-th">لا توجد أصناف</span></td>
+                                </tr>
+                            @endif
                         @endforelse
+                        @if($stitchingCost > 0)
+                            @php $itemNo++; @endphp
+                            <tr>
+                                <td class="center">{{ $itemNo }}</td>
+                                <td>
+                                    Stitching Cost
+                                    <span class="ar-th">تكلفة الخياطة (قص + خياطة + فحص)</span>
+                                </td>
+                                <td class="center">-</td>
+                                <td class="center">1</td>
+                                <td class="center">{{ number_format($stitchingCost, 2) }}</td>
+                                <td class="right">{{ number_format($stitchingCost, 2) }}</td>
+                            </tr>
+                        @endif
                     </tbody>
                 </table>
 
@@ -146,12 +168,16 @@
                             <strong>{{ number_format((float) $sale->labour_cost, 2) }}</strong>
                         </div>
                         <div class="t-row">
+                            <span>Stitching Cost<span class="ar-sub">تكلفة القص/الخياطة/الفحص</span></span>
+                            <strong>{{ number_format($stitchingCost, 2) }}</strong>
+                        </div>
+                        <div class="t-row">
                             <span>Discount<span class="ar-sub">الخصم</span></span>
                             <strong>{{ number_format((float) $sale->discount, 2) }}</strong>
                         </div>
                         <div class="t-row grand">
                             <span>Total Amount<span class="ar-sub">المبلغ الإجمالي</span></span>
-                            <strong>SAR {{ number_format((float) $sale->net_total, 2) }}</strong>
+                            <strong>SAR {{ number_format($invoiceTotal, 2) }}</strong>
                         </div>
                         <div class="t-row">
                             <span>Advance Paid<span class="ar-sub">العربون المدفوع</span></span>

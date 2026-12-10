@@ -107,6 +107,12 @@ class SaleWorkOrderService
                     'stitcher_id' => $nextUserId,
                     'current_stage' => SaleWorkOrder::STAGE_STITCHER,
                 ]);
+                // Close any old open stitcher assignment, then open a fresh one
+                SaleWorkLog::where('work_order_id', $order->id)
+                    ->where('stage', SaleWorkOrder::STAGE_STITCHER)
+                    ->where('status', 'assigned')
+                    ->update(['status' => 'cancelled']);
+
                 SaleWorkLog::create([
                     'sale_id' => $order->sale_id,
                     'work_order_id' => $order->id,
@@ -134,6 +140,96 @@ class SaleWorkOrderService
                     'current_stage' => SaleWorkOrder::STAGE_COMPLETED,
                 ]);
             }
+
+            return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
+        });
+    }
+
+    /**
+     * Stitcher returns job to cutter with photos + comments.
+     * Cutter completed price(s) are reset to 0.
+     */
+    public function returnToCutter(
+        SaleWorkOrder $order,
+        User $user,
+        array $imageFiles = [],
+        ?string $notes = null
+    ): SaleWorkOrder {
+        return DB::transaction(function () use ($order, $user, $imageFiles, $notes) {
+            if ($user->workerStage() !== SaleWorkOrder::STAGE_STITCHER) {
+                abort(403, 'Only stitcher can return jobs.');
+            }
+            if ($order->current_stage !== SaleWorkOrder::STAGE_STITCHER) {
+                abort(403, 'This job is not with stitcher.');
+            }
+            if ((int) $order->stitcher_id !== (int) $user->id) {
+                abort(403, 'This job is not assigned to you.');
+            }
+            if (!$order->cutter_id) {
+                abort(422, 'No cutter assigned on this job.');
+            }
+            if (trim((string) $notes) === '') {
+                abort(422, 'Please add a comment for return.');
+            }
+            if (empty($imageFiles)) {
+                abort(422, 'Please upload at least one photo for return.');
+            }
+
+            $images = $this->storeImages($imageFiles);
+
+            // Mark current stitcher assignment as returned
+            $assigned = SaleWorkLog::where('work_order_id', $order->id)
+                ->where('stage', SaleWorkOrder::STAGE_STITCHER)
+                ->where('user_id', $user->id)
+                ->where('status', 'assigned')
+                ->latest('id')
+                ->first();
+
+            if ($assigned) {
+                $assigned->update([
+                    'status' => 'returned',
+                    'price' => 0,
+                    'images' => json_encode($images),
+                    'notes' => $notes,
+                    'completed_at' => now(),
+                ]);
+            } else {
+                SaleWorkLog::create([
+                    'sale_id' => $order->sale_id,
+                    'work_order_id' => $order->id,
+                    'stage' => SaleWorkOrder::STAGE_STITCHER,
+                    'user_id' => $user->id,
+                    'price' => 0,
+                    'images' => json_encode($images),
+                    'notes' => $notes,
+                    'status' => 'returned',
+                    'completed_at' => now(),
+                ]);
+            }
+
+            // Reset all completed cutter prices to 0
+            SaleWorkLog::where('work_order_id', $order->id)
+                ->where('stage', SaleWorkOrder::STAGE_CUTTER)
+                ->where('status', 'completed')
+                ->update(['price' => 0]);
+
+            // Send back to cutter with a fresh assignment
+            SaleWorkLog::where('work_order_id', $order->id)
+                ->where('stage', SaleWorkOrder::STAGE_CUTTER)
+                ->where('status', 'assigned')
+                ->update(['status' => 'cancelled']);
+
+            $order->update([
+                'current_stage' => SaleWorkOrder::STAGE_CUTTER,
+            ]);
+
+            SaleWorkLog::create([
+                'sale_id' => $order->sale_id,
+                'work_order_id' => $order->id,
+                'stage' => SaleWorkOrder::STAGE_CUTTER,
+                'user_id' => $order->cutter_id,
+                'status' => 'assigned',
+            ]);
 
             return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
         });

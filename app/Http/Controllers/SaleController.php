@@ -80,14 +80,14 @@ class SaleController extends Controller
 
     public function print($id)
     {
-        $sale = Sale::with('customer')->findOrFail($id);
+        $sale = Sale::with(['customer', 'workLogs'])->findOrFail($id);
 
         return view('admin.sales.agreement', compact('sale'));
     }
 
     public function agreement($id)
     {
-        $sale = Sale::with('customer')->findOrFail($id);
+        $sale = Sale::with(['customer', 'workLogs'])->findOrFail($id);
 
         return view('admin.sales.agreement', compact('sale'));
     }
