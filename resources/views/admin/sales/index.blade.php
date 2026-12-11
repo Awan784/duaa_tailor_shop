@@ -224,9 +224,13 @@
                                                         title="Work flow">
                                                     <i class="fa fa-tasks"></i>
                                                 </button>
-                                                <a href="{{ route('sales.edit', $data->id) }}" class="sale-act sale-act-edit" title="Edit">
-                                                    <i class="fa fa-edit"></i>
-                                                </a>
+                                                @auth
+                                                    @if(auth()->user()->user_type == 1)
+                                                        <a href="{{ route('sales.edit', $data->id) }}" class="sale-act sale-act-edit" title="Edit">
+                                                            <i class="fa fa-edit"></i>
+                                                        </a>
+                                                    @endif
+                                                @endauth
                                                 <a href="{{ route('sales.uploadImages', $data->id) }}" class="sale-act sale-act-img" title="Upload images">
                                                     <i class="fa fa-image"></i>
                                                 </a>
