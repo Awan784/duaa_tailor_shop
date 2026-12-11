@@ -13,6 +13,7 @@
             6 => 'theme-cutter',
             7 => 'theme-stitcher',
             8 => 'theme-checker',
+            9 => 'theme-cutter',
             default => 'theme-cutter',
         };
     @endphp
@@ -100,6 +101,49 @@
         }
         .hero-card h2 { margin: 8px 0 4px; font-size: 26px; font-weight: 800; }
         .hero-card .muted { margin: 0; }
+
+        .work-tabs {
+            position: sticky;
+            top: 72px;
+            z-index: 8;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 7px;
+            margin: 0 0 16px;
+            padding: 7px;
+            border: 1px solid rgba(230, 224, 212, .9);
+            border-radius: 16px;
+            background: rgba(255, 255, 255, .94);
+            box-shadow: 0 8px 22px rgba(44, 42, 38, .1);
+            backdrop-filter: blur(12px);
+        }
+        .work-tab {
+            min-width: 0;
+            padding: 10px 6px;
+            border: 0;
+            border-radius: 11px;
+            color: var(--muted);
+            background: transparent;
+            font: inherit;
+            font-size: 12px;
+            font-weight: 750;
+            cursor: pointer;
+            transition: background .18s ease, color .18s ease, transform .18s ease;
+        }
+        .work-tab:active { transform: scale(.97); }
+        .work-tab[aria-selected="true"] {
+            color: var(--accent-ink);
+            background: var(--accent-soft);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+        }
+        .work-tab span { display: block; }
+        .work-tab-hint { margin-top: 2px; font-size: 10px; font-weight: 500; opacity: .75; }
+        .work-tab-panel[hidden] { display: none !important; }
+        .work-tab-panel { animation: work-panel-in .2s ease-out; }
+        @keyframes work-panel-in {
+            from { opacity: .6; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
 
         .card {
             background: var(--card);
@@ -245,8 +289,10 @@
             padding: 12px;
             border: 1px solid var(--line);
         }
+        label.size-item { margin: 0; }
         .size-item span { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
         .size-item strong { font-size: 18px; }
+        .size-item input { margin-top: 6px; padding: 10px; font-size: 16px; }
 
         .section-title {
             margin: 20px 0 8px;
@@ -322,6 +368,12 @@
         .step.done {
             background: #e8f6ee;
             color: #0f5132;
+        }
+        @media (max-width: 420px) {
+            .wrap { padding: 12px; }
+            .work-tabs { top: 68px; gap: 4px; padding: 5px; }
+            .work-tab { font-size: 11px; }
+            .work-tab-hint { font-size: 9px; }
         }
     </style>
 </head>

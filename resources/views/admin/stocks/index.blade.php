@@ -240,16 +240,28 @@
                                                             @auth
                                                                 @if(auth()->user()->user_type == 1)
                                                                     <td class="td-width">
-                                                                        <a href="{{ route('stocks.edit', $data->id) }}" class="btn btn-dark btn-sm">
-                                                                            <i class="fa fa-edit"></i>
-                                                                        </a>
-                                                                        <a type="button"
-                                                                           class="btn btn-danger btn-sm modalDeleteButton"
-                                                                           data-form-action="{{ url('stocks/'.$data->id) }}"
-                                                                           data-bs-toggle="modal"
-                                                                           data-bs-target="#confirmDeleteModal1">
-                                                                            <i class="fa fa-trash"></i>
-                                                                        </a>
+                                                                            <button type="button" class="btn btn-success btn-sm refillStockButton"
+                                                                                    data-stock-id="{{ $data->id }}"
+                                                                                    data-stock-name="{{ $data->name }}"
+                                                                                    data-refill-url="{{ route('stocks.refill', ['id' => $data->id] + request()->query()) }}"
+                                                                                    title="Refill stock" aria-label="Refill {{ $data->name }}">
+                                                                                <i class="fa fa-plus"></i>
+                                                                            </button>
+                                                                            <button type="button" class="btn btn-info btn-sm refillHistoryButton"
+                                                                                    data-history-url="{{ route('stocks.refillHistory', $data->id) }}"
+                                                                                    title="Refill history" aria-label="View refill history for {{ $data->name }}">
+                                                                                <i class="fa fa-history"></i>
+                                                                            </button>
+                                                                            <a href="{{ route('stocks.edit', $data->id) }}" class="btn btn-dark btn-sm">
+                                                                                <i class="fa fa-edit"></i>
+                                                                            </a>
+                                                                            <a type="button"
+                                                                               class="btn btn-danger btn-sm modalDeleteButton"
+                                                                               data-form-action="{{ url('stocks/'.$data->id) }}"
+                                                                               data-bs-toggle="modal"
+                                                                               data-bs-target="#confirmDeleteModal1">
+                                                                                <i class="fa fa-trash"></i>
+                                                                            </a>
                                                                     </td>
                                                                 @else
                                                                     <td>-</td>
@@ -269,6 +281,62 @@
                             </div>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="refillStockModal" tabindex="-1" aria-labelledby="refillStockModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="refillStockForm" method="POST">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="refillStockModalTitle">Refill Stock</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted" id="refillStockName"></p>
+                        <div class="mb-3">
+                            <label for="refill_warehouse_id" class="form-label">Warehouse</label>
+                            <select name="warehouse_id" id="refill_warehouse_id" class="form-control" required>
+                                <option value="">Select warehouse</option>
+                                @foreach($warehouses as $warehouse)
+                                    <option value="{{ $warehouse->id }}" {{ (string) $warehouseId === (string) $warehouse->id ? 'selected' : '' }}>
+                                        {{ $warehouse->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="refilled_on" class="form-label">Refill Date</label>
+                            <input type="date" name="refilled_on" id="refilled_on" class="form-control"
+                                   value="{{ date('Y-m-d') }}" required>
+                        </div>
+                        <div>
+                            <label for="refill_quantity" class="form-label">Quantity to Add</label>
+                            <input type="number" name="quantity" id="refill_quantity" class="form-control"
+                                   min="0.001" step="0.001" required placeholder="Enter quantity">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-success"><i class="fa fa-plus me-1"></i> Add Stock</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="refillHistoryModal" tabindex="-1" aria-labelledby="refillHistoryModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="refillHistoryModalTitle">Refill History</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="refillHistoryBody">
+                    <div class="text-center text-muted py-4">Select a stock to view its refill history.</div>
                 </div>
             </div>
         </div>
@@ -377,5 +445,63 @@
                 fillSubcategories($(this).val(), '');
             });
         })();
+
+        const refillModal = new bootstrap.Modal(document.getElementById('refillStockModal'));
+        const refillForm = document.getElementById('refillStockForm');
+        document.querySelectorAll('.refillStockButton').forEach(function (button) {
+            button.addEventListener('click', function () {
+                refillForm.action = this.dataset.refillUrl;
+                document.getElementById('refillStockName').textContent =
+                    `${this.dataset.stockName} (#${this.dataset.stockId})`;
+                document.getElementById('refill_quantity').value = '';
+                refillModal.show();
+            });
+        });
+
+        const historyModal = new bootstrap.Modal(document.getElementById('refillHistoryModal'));
+        const historyBody = document.getElementById('refillHistoryBody');
+        const escapeHtml = function (value) {
+            return String(value ?? '').replace(/[&<>"']/g, function (char) {
+                return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[char];
+            });
+        };
+        document.querySelectorAll('.refillHistoryButton').forEach(function (button) {
+            button.addEventListener('click', function () {
+                historyBody.innerHTML = '<div class="text-center text-muted py-4">Loading refill history...</div>';
+                historyModal.show();
+
+                fetch(this.dataset.historyUrl, {headers: {'Accept': 'application/json'}})
+                    .then(function (response) {
+                        if (!response.ok) throw new Error('Unable to load refill history.');
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        document.getElementById('refillHistoryModalTitle').textContent =
+                            `Refill History — ${data.stock} (${data.sku || 'No SKU'})`;
+                        if (!data.refills.length) {
+                            historyBody.innerHTML = '<div class="text-center text-muted py-4">No refill records found for this stock.</div>';
+                            return;
+                        }
+                        const rows = data.refills.map(function (refill, index) {
+                            return `<tr>
+                                <td>${index + 1}</td>
+                                <td>${escapeHtml(refill.date)}</td>
+                                <td>${escapeHtml(refill.warehouse)}</td>
+                                <td class="text-end">${escapeHtml(refill.quantity)}</td>
+                                <td>${escapeHtml(refill.added_by)}</td>
+                            </tr>`;
+                        }).join('');
+                        historyBody.innerHTML = `<div class="table-responsive">
+                            <table class="table table-striped table-bordered align-middle mb-0">
+                                <thead class="table-light"><tr><th>Sr#</th><th>Refill Date</th><th>Warehouse</th><th class="text-end">Quantity Added</th><th>Added By</th></tr></thead>
+                                <tbody>${rows}</tbody>
+                            </table>
+                        </div>`;
+                    })
+                    .catch(function () {
+                        historyBody.innerHTML = '<div class="alert alert-danger mb-0">Unable to load refill history. Please try again.</div>';
+                    });
+            });
+        });
     </script>
 @endsection

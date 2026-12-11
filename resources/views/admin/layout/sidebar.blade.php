@@ -302,6 +302,9 @@
               <li>
                 <a href="{{ route('report.shipment') }}" class="{{ request()->is('report/shipment*') ? 'active' : '' }}">Shipments</a>
               </li>
+              <li>
+                <a href="{{ route('report.user-ledger') }}" class="{{ request()->is('report/user-ledger*') ? 'active' : '' }}">User Ledger</a>
+              </li>
             </ul>
           </li>
         @endif

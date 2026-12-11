@@ -3,7 +3,7 @@
 
 @section('content')
     @php
-        $stage = $user->workerStage();
+        $stage = $user->workerStage($order);
         $stageTag = match ($order->current_stage) {
             'cutter' => 'tag-stage-cutter',
             'stitcher' => 'tag-stage-stitcher',
@@ -11,22 +11,10 @@
             'work_completed' => 'tag-stage-done',
             default => 'tag-pending',
         };
-        $customer = $sale->customer;
-        $sizeFields = [
-            'neck' => 'Neck',
-            'shoulders' => 'Shoulders',
-            'sleeve_length' => 'Sleeve Length',
-            'length' => 'Length',
-            'sleeve_opening' => 'Sleeve Opening',
-            'chest' => 'Chest',
-            'waist' => 'Waist',
-            'hips' => 'Hips',
-            'Asaan' => 'Asaan',
-            'Thighs' => 'Thighs',
-            'bottom_length' => 'Bottom Length',
-            'mori' => 'Mori',
-        ];
-        $hasSizes = $customer && collect($sizeFields)->contains(fn ($l, $k) => !empty($customer->{$k}));
+        $sizeFields = \App\Models\SaleWorkOrder::SIZE_FIELDS;
+        $sizes = $order->sizes ?? [];
+        $hasSizes = collect($sizes)->contains(fn ($value) => filled($value));
+        $activeTab = $errors->has('sizes') ? 'details' : ($errors->any() ? 'work' : 'details');
     @endphp
 
     <a href="{{ route('work.index') }}" class="btn btn-outline btn-sm" style="margin-bottom:12px;">← Back</a>
@@ -56,20 +44,66 @@
         </div>
     </div>
 
-    @if($customer && $hasSizes)
-        <div class="section-title">Customer Sizes</div>
+    <div class="work-tabs" role="tablist" aria-label="Job sections">
+        <button type="button" class="work-tab" id="work-tab-details" role="tab"
+                aria-controls="work-panel-details" aria-selected="{{ $activeTab === 'details' ? 'true' : 'false' }}"
+                data-work-tab="details">
+            <span>Job details</span>
+            <span class="work-tab-hint">Sizes &amp; items</span>
+        </button>
+        <button type="button" class="work-tab" id="work-tab-history" role="tab"
+                aria-controls="work-panel-history" aria-selected="{{ $activeTab === 'history' ? 'true' : 'false' }}"
+                data-work-tab="history">
+            <span>Updates</span>
+            <span class="work-tab-hint">Returns &amp; history</span>
+        </button>
+        <button type="button" class="work-tab" id="work-tab-work" role="tab"
+                aria-controls="work-panel-work" aria-selected="{{ $activeTab === 'work' ? 'true' : 'false' }}"
+                data-work-tab="work">
+            <span>Your work</span>
+            <span class="work-tab-hint">Submit or return</span>
+        </button>
+    </div>
+
+    <div class="work-tab-panel" id="work-panel-details" role="tabpanel" aria-labelledby="work-tab-details"
+         data-work-panel="details">
+    <div class="section-title">Job Sizes</div>
+    @if($stage === 'cutter')
+        <div class="card">
+            <p class="muted">Enter the measurements for this job. Save them before sending the job to the stitcher.</p>
+            <form action="{{ route('work.saveSizes', $order->id) }}" method="POST">
+                @csrf
+                <div class="size-grid">
+                    @foreach($sizeFields as $key => $label)
+                        <label class="size-item">
+                            <span>{{ $label }}</span>
+                            <input type="text" name="sizes[{{ $key }}]" maxlength="50"
+                                   value="{{ old("sizes.{$key}", $sizes[$key] ?? '') }}">
+                            @error("sizes.{$key}")
+                                <span style="color:#b42318;">{{ $message }}</span>
+                            @enderror
+                        </label>
+                    @endforeach
+                </div>
+                @error('sizes')<div class="muted" style="color:#b42318;margin-top:8px;">{{ $message }}</div>@enderror
+                <button type="submit" class="btn btn-primary" style="margin-top:12px;">Save Sizes</button>
+            </form>
+        </div>
+    @elseif($hasSizes)
         <div class="card">
             <div class="size-grid">
                 @foreach($sizeFields as $key => $label)
-                    @if(!empty($customer->{$key}))
+                    @if(filled($sizes[$key] ?? null))
                         <div class="size-item">
                             <span>{{ $label }}</span>
-                            <strong>{{ $customer->{$key} }}</strong>
+                            <strong>{{ $sizes[$key] }}</strong>
                         </div>
                     @endif
                 @endforeach
             </div>
         </div>
+    @else
+        <div class="card muted">The cutter has not saved job sizes yet.</div>
     @endif
 
     <div class="section-title">Products</div>
@@ -114,12 +148,15 @@
             <div class="muted">No stock images.</div>
         @endunless
     </div>
+    </div>
 
     @php
         $historyLogs = $order->logs->whereIn('status', ['completed', 'returned'])->values();
         $latestReturn = $order->logs->where('status', 'returned')->sortByDesc('id')->first();
     @endphp
 
+    <div class="work-tab-panel" id="work-panel-history" role="tabpanel" aria-labelledby="work-tab-history"
+         data-work-panel="history">
     @if($latestReturn && $stage === 'cutter')
         <div class="section-title">Returned By Stitcher</div>
         <div class="card" style="border:2px solid #b42318;background:#fff5f5;">
@@ -185,7 +222,17 @@
             </div>
         @endforeach
     @endif
+    @unless(($latestReturn && $stage === 'cutter') || $historyLogs->count())
+        <div class="card empty-state">
+            <div class="big">↻</div>
+            <h3>No updates yet</h3>
+            <div class="muted">Job returns and completed work will appear here.</div>
+        </div>
+    @endunless
+    </div>
 
+    <div class="work-tab-panel" id="work-panel-work" role="tabpanel" aria-labelledby="work-tab-work"
+         data-work-panel="work">
     <div class="section-title">Complete Your Work</div>
     <div class="card" style="border: 2px solid color-mix(in srgb, var(--accent) 40%, var(--line)); background: linear-gradient(180deg, #fff, var(--accent-soft));">
         <div class="tag-row">
@@ -222,8 +269,13 @@
                 </label>
                 <select name="next_user_id" id="next_user_id" required>
                     <option value="">Select person</option>
+                    @php
+                        $nextStage = $stage === 'cutter' ? 'stitcher' : 'checker';
+                        $defaultNextUserId = $user->canPerformStage($nextStage) ? $user->id : '';
+                        $selectedNextUserId = old('next_user_id', $defaultNextUserId);
+                    @endphp
                     @foreach($nextUsers as $nu)
-                        <option value="{{ $nu->id }}" {{ (string) old('next_user_id') === (string) $nu->id ? 'selected' : '' }}>
+                        <option value="{{ $nu->id }}" {{ (string) $selectedNextUserId === (string) $nu->id ? 'selected' : '' }}>
                             {{ $nu->name }} @if($nu->phone) ({{ $nu->phone }}) @endif
                         </option>
                     @endforeach
@@ -263,4 +315,45 @@
             </form>
         </div>
     @endif
+
+    @if($stage === 'cutter')
+        <div class="section-title">Return To Admin</div>
+        <div class="card" style="border:2px solid #b42318;background:#fff8f7;">
+            <div class="tag-row">
+                <span class="tag" style="background:#b42318;color:#fff;">Return Job</span>
+                <span class="tag tag-pending">Comment required</span>
+            </div>
+            <p class="muted" style="margin:0 0 10px;">Return this job to admin with a comment. Admin can review it and assign it to a cutter again.</p>
+            <form action="{{ route('work.returnToAdmin', $order->id) }}" method="POST"
+                  onsubmit="return confirm('Return this job to admin?');">
+                @csrf
+                <label for="admin_return_notes">Return Comment *</label>
+                <textarea name="notes" id="admin_return_notes" rows="3" required maxlength="1000"
+                          placeholder="Why are you returning this job?">{{ old('notes') }}</textarea>
+                @error('notes')<div class="muted" style="color:#b42318;margin-top:6px;">{{ $message }}</div>@enderror
+                <button type="submit" class="btn" style="margin-top:16px;background:#b42318;color:#fff;">
+                    Return To Admin
+                </button>
+            </form>
+        </div>
+    @endif
+    </div>
+
+    <script>
+        const initialWorkTab = document.querySelector('[data-work-tab][aria-selected="true"]')?.dataset.workTab || 'details';
+        document.querySelectorAll('[data-work-panel]').forEach(function (panel) {
+            panel.hidden = panel.dataset.workPanel !== initialWorkTab;
+        });
+        document.querySelectorAll('[data-work-tab]').forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                const selected = this.dataset.workTab;
+                document.querySelectorAll('[data-work-tab]').forEach(function (item) {
+                    item.setAttribute('aria-selected', String(item === tab));
+                });
+                document.querySelectorAll('[data-work-panel]').forEach(function (panel) {
+                    panel.hidden = panel.dataset.workPanel !== selected;
+                });
+            });
+        });
+    </script>
 @endsection

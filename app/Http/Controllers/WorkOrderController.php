@@ -20,17 +20,19 @@ class WorkOrderController extends Controller
     public function index()
     {
         $user = auth()->user();
-        $stage = $user->workerStage();
 
         $jobs = SaleWorkOrder::with(['sale.customer', 'cutter', 'stitcher', 'checker'])
-            ->where('current_stage', $stage)
-            ->where(function ($q) use ($user, $stage) {
-                if ($stage === SaleWorkOrder::STAGE_CUTTER) {
-                    $q->where('cutter_id', $user->id);
-                } elseif ($stage === SaleWorkOrder::STAGE_STITCHER) {
-                    $q->where('stitcher_id', $user->id);
-                } else {
-                    $q->where('checker_id', $user->id);
+            ->where(function ($query) use ($user) {
+                foreach ($user->workerStages() as $stage) {
+                    $assignmentColumn = match ($stage) {
+                        SaleWorkOrder::STAGE_CUTTER => 'cutter_id',
+                        SaleWorkOrder::STAGE_STITCHER => 'stitcher_id',
+                        SaleWorkOrder::STAGE_CHECKER => 'checker_id',
+                    };
+                    $query->orWhere(function ($stageQuery) use ($stage, $assignmentColumn, $user) {
+                        $stageQuery->where('current_stage', $stage)
+                            ->where($assignmentColumn, $user->id);
+                    });
                 }
             })
             ->latest()
@@ -74,9 +76,10 @@ class WorkOrderController extends Controller
         $stockImages = $this->collectStockImages($sale);
 
         $nextUsers = collect();
-        if ($user->workerStage() === SaleWorkOrder::STAGE_CUTTER) {
+        $stage = $user->workerStage($order);
+        if ($stage === SaleWorkOrder::STAGE_CUTTER) {
             $nextUsers = User::stitchers();
-        } elseif ($user->workerStage() === SaleWorkOrder::STAGE_STITCHER) {
+        } elseif ($stage === SaleWorkOrder::STAGE_STITCHER) {
             $nextUsers = User::checkers();
         }
 
@@ -89,7 +92,8 @@ class WorkOrderController extends Controller
         $order = SaleWorkOrder::findOrFail($id);
         $this->authorizeJob($order, $user);
 
-        $isCutter = $user->workerStage() === SaleWorkOrder::STAGE_CUTTER;
+        $stage = $user->workerStage($order);
+        $isCutter = $stage === SaleWorkOrder::STAGE_CUTTER;
 
         $rules = [
             // Cutter price is optional (especially after stitcher return)
@@ -99,11 +103,15 @@ class WorkOrderController extends Controller
             'images.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:5120',
         ];
 
-        if (in_array($user->workerStage(), [SaleWorkOrder::STAGE_CUTTER, SaleWorkOrder::STAGE_STITCHER], true)) {
+        if (in_array($stage, [SaleWorkOrder::STAGE_CUTTER, SaleWorkOrder::STAGE_STITCHER], true)) {
             $rules['next_user_id'] = 'required|exists:users,id';
         }
 
         $request->validate($rules);
+
+        if ($isCutter && !collect($order->sizes ?? [])->contains(fn ($value) => filled($value))) {
+            return back()->withErrors(['sizes' => 'Save at least one size before sending this job to the stitcher.']);
+        }
 
         try {
             $this->service->completeStage(
@@ -121,13 +129,37 @@ class WorkOrderController extends Controller
         return redirect()->route('work.index')->with('success', 'Job submitted successfully.');
     }
 
+    public function saveSizes(Request $request, $id)
+    {
+        $user = auth()->user();
+        $order = SaleWorkOrder::findOrFail($id);
+        $this->authorizeJob($order, $user);
+
+        if ($user->workerStage($order) !== SaleWorkOrder::STAGE_CUTTER) {
+            abort(403, 'Only the cutter can edit job sizes.');
+        }
+
+        $rules = ['sizes' => ['required', 'array:' . implode(',', array_keys(SaleWorkOrder::SIZE_FIELDS))]];
+        foreach (array_keys(SaleWorkOrder::SIZE_FIELDS) as $field) {
+            $rules["sizes.{$field}"] = ['nullable', 'string', 'max:50'];
+        }
+        $validated = $request->validate($rules);
+
+        $sizes = array_fill_keys(array_keys(SaleWorkOrder::SIZE_FIELDS), null);
+        $order->update([
+            'sizes' => array_replace($sizes, $validated['sizes']),
+        ]);
+
+        return redirect()->route('work.show', $order->id)->with('success', 'Job sizes saved.');
+    }
+
     public function returnToCutter(Request $request, $id)
     {
         $user = auth()->user();
         $order = SaleWorkOrder::findOrFail($id);
         $this->authorizeJob($order, $user);
 
-        if ($user->workerStage() !== SaleWorkOrder::STAGE_STITCHER) {
+        if ($user->workerStage($order) !== SaleWorkOrder::STAGE_STITCHER) {
             return back()->withErrors(['error' => 'Only stitcher can return jobs to cutter.']);
         }
 
@@ -151,9 +183,32 @@ class WorkOrderController extends Controller
         return redirect()->route('work.index')->with('success', 'Job returned to cutter.');
     }
 
+    public function returnToAdmin(Request $request, $id)
+    {
+        $user = auth()->user();
+        $order = SaleWorkOrder::findOrFail($id);
+        $this->authorizeJob($order, $user);
+
+        if ($user->workerStage($order) !== SaleWorkOrder::STAGE_CUTTER) {
+            abort(403, 'Only cutter can return jobs to admin.');
+        }
+
+        $validated = $request->validate([
+            'notes' => ['required', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $this->service->returnToAdmin($order, $user, $validated['notes']);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return back()->withErrors(['error' => $e->getMessage()])->withInput();
+        }
+
+        return redirect()->route('work.index')->with('success', 'Job returned to admin.');
+    }
+
     protected function authorizeJob(SaleWorkOrder $order, User $user): void
     {
-        $stage = $user->workerStage();
+        $stage = $user->workerStage($order);
         $ok = $order->current_stage === $stage && match ($stage) {
             SaleWorkOrder::STAGE_CUTTER => (int) $order->cutter_id === (int) $user->id,
             SaleWorkOrder::STAGE_STITCHER => (int) $order->stitcher_id === (int) $user->id,

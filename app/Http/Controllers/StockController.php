@@ -3,12 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Stock;
+use App\Models\StockRefill;
+use App\Models\StockWarehouse;
 use App\Models\StockCategory;
 use App\Models\StockSubCategory;
 use App\Models\StockUnit;
+use App\Models\User;
 use App\Models\Warehouse;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class StockController extends Controller
 {
@@ -139,6 +144,71 @@ class StockController extends Controller
             'availableCost',
             'availableQty'
         ));
+    }
+
+    public function refill(Request $request, $id)
+    {
+        abort_unless((int) $request->user()->user_type === User::TYPE_ADMIN, 403);
+
+        $validated = $request->validate([
+            'warehouse_id' => [
+                'required',
+                'integer',
+                Rule::exists('warehouses', 'id')->whereNull('deleted_at'),
+            ],
+            'refilled_on' => ['required', 'date'],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+        ]);
+
+        DB::transaction(function () use ($validated, $id, $request) {
+            $stock = Stock::where('expense', 0)->lockForUpdate()->findOrFail($id);
+            $warehouseStock = StockWarehouse::firstOrCreate(
+                [
+                    'stock_id' => $stock->id,
+                    'warehouse_id' => $validated['warehouse_id'],
+                ],
+                ['quantity' => 0]
+            );
+            $warehouseStock = StockWarehouse::whereKey($warehouseStock->id)->lockForUpdate()->firstOrFail();
+            $warehouseStock->quantity = (float) $warehouseStock->quantity + (float) $validated['quantity'];
+            $warehouseStock->save();
+
+            StockRefill::create([
+                'stock_id' => $stock->id,
+                'warehouse_id' => $validated['warehouse_id'],
+                'user_id' => $request->user()->id,
+                'quantity' => $validated['quantity'],
+                'refilled_on' => $validated['refilled_on'],
+            ]);
+
+            $stock->syncTotalQuantity();
+        });
+
+        return redirect()->route('stocks.index', $request->query())->with('success', 'Stock refilled successfully.');
+    }
+
+    public function refillHistory(Request $request, $id)
+    {
+        abort_unless((int) $request->user()->user_type === User::TYPE_ADMIN, 403);
+
+        $stock = Stock::where('expense', 0)->findOrFail($id);
+        $refills = StockRefill::with(['warehouse', 'user'])
+            ->where('stock_id', $stock->id)
+            ->orderByDesc('refilled_on')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn ($refill) => [
+                'date' => $refill->refilled_on?->format('d M Y'),
+                'warehouse' => $refill->warehouse->name ?? '-',
+                'quantity' => rtrim(rtrim(number_format((float) $refill->quantity, 3, '.', ''), '0'), '.'),
+                'added_by' => $refill->user->name ?? '-',
+            ]);
+
+        return response()->json([
+            'stock' => $stock->name,
+            'sku' => $stock->sku,
+            'refills' => $refills,
+        ]);
     }
 
     public function expense()

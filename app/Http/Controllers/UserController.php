@@ -25,6 +25,7 @@ class UserController extends Controller
             User::TYPE_CUTTER,
             User::TYPE_STITCHER,
             User::TYPE_CHECKER,
+            User::TYPE_ALL_WORKER,
         ])->latest()->get();
 
         return view('admin.users.index', compact('totalData'));

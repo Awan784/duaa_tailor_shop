@@ -68,10 +68,20 @@
             <div class="white_card sale-panel mb-3">
                 <div class="card-body py-3">
                     <form method="GET" action="{{ route('sales.index') }}" class="row g-2 align-items-end">
-                        <div class="col-md-6 col-lg-4">
+                        <div class="col-md-6 col-lg-3">
                             <label class="form-label sale-label" for="sku">Search by SKU</label>
                             <input type="text" name="sku" id="sku" class="form-control"
                                    value="{{ $sku ?? request('sku') }}" placeholder="e.g. DC-12">
+                        </div>
+                        <div class="col-md-3 col-lg-2">
+                            <label class="form-label sale-label" for="from_date">From date</label>
+                            <input type="date" name="from_date" id="from_date" class="form-control"
+                                   value="{{ $fromDate }}">
+                        </div>
+                        <div class="col-md-3 col-lg-2">
+                            <label class="form-label sale-label" for="to_date">To date</label>
+                            <input type="date" name="to_date" id="to_date" class="form-control"
+                                   value="{{ $toDate }}">
                         </div>
                         <div class="col-md-3 col-lg-2">
                             <label class="form-label sale-label" for="customSearchDataTable">Quick filter</label>
@@ -80,7 +90,7 @@
                         <div class="col-auto">
                             <button type="submit" class="btn btn-dark">Filter</button>
                         </div>
-                        @if(($sku ?? request('sku')))
+                        @if(($sku ?? request('sku')) || $fromDate || $toDate)
                             <div class="col-auto">
                                 <a href="{{ route('sales.index') }}" class="btn btn-outline-secondary">Clear</a>
                             </div>
@@ -126,8 +136,10 @@
                                             'stitcher' => 'sale-tag-stitcher',
                                             'checker' => 'sale-tag-checker',
                                             'work_completed' => 'sale-tag-done',
+                                            'cutter_returned' => 'sale-tag-returned',
                                             default => 'sale-tag-muted',
                                         };
+                                        $stageLabel = $stage === 'cutter_returned' ? 'Returned by Cutter' : ($wo?->stageLabel() ?? 'Not Assigned');
                                         $createdName = $data->createdByUser->name
                                             ?? optional($data->createdBy)->name
                                             ?? ($data->created_by ? ('User #'.$data->created_by) : '-');
@@ -168,13 +180,13 @@
                                                     <button type="button"
                                                             class="sale-tag {{ $stageClass }} workTimelineBtn border-0"
                                                             data-sale-id="{{ $data->id }}"
-                                                            title="View work flow">
-                                                        {{ $wo->stageLabel() }}
+                                                            title="{{ $stage === 'cutter_returned' ? 'View cutter return comment and date' : 'View work flow' }}">
+                                                        {{ $stageLabel }}
                                                     </button>
                                                 @else
                                                     <span class="sale-tag sale-tag-muted">Not Assigned</span>
                                                 @endif
-                                                @if(!$wo || in_array($wo->current_stage, ['pending_assign', 'cutter'], true))
+                                                @if(!$wo || in_array($wo->current_stage, ['pending_assign', 'cutter', 'cutter_returned'], true))
                                                     <button type="button"
                                                             class="btn btn-sm sale-assign-btn assignCutterBtn"
                                                             data-sale-id="{{ $data->id }}"
@@ -316,28 +328,34 @@
     </div>
 
     <!-- Work Timeline Modal -->
-    <div class="modal fade" id="workTimelineModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="workTimelineTitle">Work Flow</h5>
+    <div class="modal fade" id="workTimelineModal" tabindex="-1" aria-labelledby="workTimelineTitle" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down work-flow-dialog">
+            <div class="modal-content work-flow-modal">
+                <div class="modal-header work-flow-header">
+                    <div class="work-flow-heading">
+                        <span class="work-flow-icon"><i class="fas fa-route"></i></span>
+                        <div>
+                            <span class="work-flow-eyebrow">Production tracking</span>
+                            <h5 class="modal-title" id="workTimelineTitle">Work Flow</h5>
+                        </div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body" id="workTimelineBody">
-                    <div class="text-center py-4 text-muted">Loading...</div>
+                    <div class="work-flow-loading"><span class="spinner-border spinner-border-sm" role="status"></span> Loading work flow...</div>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Assign Cutter Modal -->
-    <div class="modal fade" id="assignCutterModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
+    <div class="modal fade" id="assignCutterModal" tabindex="-1" aria-labelledby="assignCutterModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
             <div class="modal-content">
                 <form id="assignCutterForm" method="POST">
                     @csrf
                     <div class="modal-header">
-                        <h5 class="modal-title">Assign Cutter</h5>
+                        <h5 class="modal-title" id="assignCutterModalLabel">Assign Cutter</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
@@ -487,6 +505,7 @@
         .sale-tag-cutter { background: #fff1de; color: #7a4208; }
         .sale-tag-stitcher { background: #e5f7f4; color: #0f5248; }
         .sale-tag-checker { background: #eaf1ff; color: #1a3f9c; }
+        .sale-tag-returned { background: #fdecea; color: #b42318; }
         .sale-tag-muted { background: #f3f1ec; color: #6f6a63; }
         .sale-assign-btn {
             border: 1px solid #ddd5c6;
@@ -564,6 +583,173 @@
             color: #999;
             font-size: 13px;
         }
+        .work-flow-dialog { max-width: 1080px; }
+        .work-flow-modal {
+            overflow: hidden;
+            border: 0;
+            border-radius: 20px;
+            box-shadow: 0 24px 80px rgba(34, 30, 22, .24);
+        }
+        .work-flow-header {
+            padding: 22px 26px;
+            border: 0;
+            color: #fff;
+            background: linear-gradient(120deg, #24231f, #395c52);
+        }
+        .work-flow-heading { display: flex; align-items: center; gap: 14px; }
+        .work-flow-icon {
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            border-radius: 14px;
+            color: #f7d986;
+            background: rgba(255,255,255,.13);
+            font-size: 18px;
+        }
+        .work-flow-eyebrow {
+            display: block;
+            margin-bottom: 2px;
+            color: rgba(255,255,255,.68);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .14em;
+            text-transform: uppercase;
+        }
+        .work-flow-header .modal-title { color: #fff; font-size: 20px; font-weight: 750; }
+        .work-flow-header .btn-close { filter: invert(1); opacity: .8; }
+        .work-flow-modal .modal-body { padding: 24px 26px; background: #f7f6f2; }
+        .work-flow-loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            min-height: 180px;
+            color: #77736b;
+        }
+        .workflow-overview {
+            display: grid;
+            grid-template-columns: minmax(220px, 1.2fr) minmax(180px, .8fr);
+            gap: 18px;
+            margin-bottom: 20px;
+            padding: 22px;
+            border: 1px solid #e8e3d8;
+            border-radius: 16px;
+            background: linear-gradient(120deg, #fff, #f8f4e9);
+        }
+        .workflow-overview-label, .workflow-section-label {
+            color: #8a8171;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+        }
+        .workflow-customer { margin: 4px 0 14px; color: #292720; font-size: 19px; font-weight: 750; }
+        .workflow-stage {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 12px;
+            border-radius: 999px;
+            color: #15574b;
+            background: #e4f3ec;
+            font-size: 12px;
+            font-weight: 750;
+        }
+        .workflow-team {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            align-content: center;
+        }
+        .workflow-person {
+            padding: 11px 12px;
+            border: 1px solid #ece8df;
+            border-radius: 12px;
+            background: rgba(255,255,255,.8);
+        }
+        .workflow-person span { display: block; margin-bottom: 3px; color: #898478; font-size: 10px; font-weight: 750; text-transform: uppercase; }
+        .workflow-person strong { display: block; overflow-wrap: anywhere; color: #353229; font-size: 12px; }
+        .workflow-section { margin: 20px 0 10px; color: #343128; font-size: 14px; font-weight: 800; }
+        .workflow-size-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 9px;
+        }
+        .workflow-size {
+            padding: 11px 13px;
+            border: 1px solid #e9e4d9;
+            border-radius: 12px;
+            background: #fff;
+        }
+        .workflow-size span { display: block; margin-bottom: 3px; color: #898478; font-size: 10px; font-weight: 750; text-transform: uppercase; }
+        .workflow-size strong { color: #2e2b24; font-size: 16px; }
+        .workflow-empty {
+            padding: 15px;
+            border: 1px dashed #d8d1c4;
+            border-radius: 12px;
+            color: #817a6e;
+            background: rgba(255,255,255,.65);
+            font-size: 13px;
+        }
+        .workflow-log-list { display: grid; gap: 12px; }
+        .workflow-log {
+            position: relative;
+            padding: 16px 18px;
+            border: 1px solid #e9e5dc;
+            border-left: 4px solid #c2a15a;
+            border-radius: 12px;
+            background: #fff;
+            box-shadow: 0 3px 12px rgba(46, 40, 28, .035);
+        }
+        .workflow-log-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .workflow-log-title { margin: 0; color: #302e28; font-size: 13px; font-weight: 800; }
+        .workflow-log-status {
+            flex: 0 0 auto;
+            padding: 4px 9px;
+            border-radius: 999px;
+            color: #716447;
+            background: #f4f0e5;
+            font-size: 10px;
+            font-weight: 750;
+            text-transform: uppercase;
+        }
+        .workflow-log-meta { margin-top: 7px; color: #77736b; font-size: 11px; }
+        .workflow-log-notes {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 9px;
+            color: #514d44;
+            background: #f8f7f4;
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+        .workflow-log .stock-preview-images { margin-top: 12px; }
+        .workflow-log .stock-preview-images img { width: 84px; height: 84px; border-radius: 10px; }
+        @media (max-width: 991.98px) {
+            .work-flow-dialog.modal-fullscreen-lg-down {
+                height: 100vh;
+                height: 100dvh;
+            }
+            .work-flow-dialog.modal-fullscreen-lg-down .work-flow-modal {
+                height: 100vh;
+                height: 100dvh;
+                max-height: 100vh;
+                max-height: 100dvh;
+                border-radius: 0;
+            }
+            .work-flow-header { padding: 17px 18px; }
+            .work-flow-modal .modal-body {
+                min-height: 0;
+                padding: 16px;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
+            }
+            .workflow-overview { grid-template-columns: 1fr; padding: 17px; }
+            .workflow-team { grid-template-columns: 1fr; }
+            .workflow-log-top { align-items: flex-start; }
+            .workflow-log-title { overflow-wrap: anywhere; }
+        }
     </style>
 
     <script>
@@ -578,72 +764,114 @@
                 });
             });
 
+            ['workTimelineModal', 'assignCutterModal', 'stockImagesPreviewModal'].forEach(function (modalId) {
+                const modal = document.getElementById(modalId);
+                if (modal && modal.parentElement !== document.body) {
+                    document.body.appendChild(modal);
+                }
+            });
+
             const timelineModalEl = document.getElementById('workTimelineModal');
             const timelineModal = timelineModalEl ? new bootstrap.Modal(timelineModalEl) : null;
-            document.querySelectorAll('.workTimelineBtn').forEach(btn => {
-                btn.addEventListener('click', function () {
-                    const saleId = this.getAttribute('data-sale-id');
-                    document.getElementById('workTimelineTitle').textContent = 'Work Flow';
-                    document.getElementById('workTimelineBody').innerHTML = '<div class="text-center py-4 text-muted">Loading...</div>';
-                    timelineModal.show();
+            document.addEventListener('click', function (event) {
+                const btn = event.target instanceof Element ? event.target.closest('.workTimelineBtn') : null;
+                if (!btn) return;
 
-                    fetch(`{{ url('/sales') }}/${saleId}/work-timeline`)
-                        .then(r => r.json())
-                        .then(data => {
-                            if (!data.success) {
-                                document.getElementById('workTimelineBody').innerHTML = '<div class="text-danger">Failed to load.</div>';
-                                return;
-                            }
-                            document.getElementById('workTimelineTitle').textContent = 'Work Flow — ' + (data.bill_no || '');
-                            let html = `<p><strong>Customer:</strong> ${data.customer || '-'}<br>
-                                <strong>Current Stage:</strong> ${data.stage_label || '-'}<br>
-                                <strong>Cutter:</strong> ${data.cutter || '-'} |
-                                <strong>Stitcher:</strong> ${data.stitcher || '-'} |
-                                <strong>Checker:</strong> ${data.checker || '-'}</p>`;
+                const saleId = btn.getAttribute('data-sale-id');
+                document.getElementById('workTimelineTitle').textContent = 'Work Flow';
+                document.getElementById('workTimelineBody').innerHTML = '<div class="work-flow-loading"><span class="spinner-border spinner-border-sm" role="status"></span> Loading work flow...</div>';
+                timelineModal.show();
 
-                            if (!data.logs || !data.logs.length) {
-                                html += '<div class="text-muted">No work logs yet.</div>';
-                            } else {
-                                data.logs.forEach(function (log) {
-                                    html += `<div class="stock-preview-item">
-                                        <h6>${(log.stage || '').toUpperCase()} — ${log.user || '-'} <small class="text-muted">(${log.status})</small></h6>
-                                        <div class="stock-preview-meta">
-                                            Price: ${log.price != null ? Number(log.price).toFixed(2) : '-'}
-                                            ${log.completed_at ? ' | Done: ' + log.completed_at : ''}
-                                        </div>`;
-                                    if (log.notes) html += `<div>${log.notes}</div>`;
-                                    if (log.images && log.images.length) {
-                                        html += '<div class="stock-preview-images">';
-                                        log.images.forEach(function (img) {
-                                            const src = img.startsWith('http') ? img : ('{{ asset("") }}' + img.replace(/^\/+/, ''));
-                                            html += `<a href="${src}" target="_blank"><img src="${src}" alt="work"></a>`;
-                                        });
-                                        html += '</div>';
-                                    }
-                                    html += '</div>';
-                                });
-                            }
-                            document.getElementById('workTimelineBody').innerHTML = html;
-                        })
-                        .catch(() => {
+                fetch(`{{ url('/sales') }}/${saleId}/work-timeline`)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (!data.success) {
                             document.getElementById('workTimelineBody').innerHTML = '<div class="text-danger">Failed to load.</div>';
-                        });
-                });
+                            return;
+                        }
+                        document.getElementById('workTimelineTitle').textContent = 'Work Flow — ' + (data.bill_no || '');
+                        const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+                            '&': '&amp;',
+                            '<': '&lt;',
+                            '>': '&gt;',
+                            '"': '&quot;',
+                            "'": '&#039;'
+                        })[char]);
+                        let html = `<section class="workflow-overview">
+                                <div>
+                                    <div class="workflow-overview-label">Customer</div>
+                                    <div class="workflow-customer">${escapeHtml(data.customer || '-')}</div>
+                                    <span class="workflow-stage"><i class="fas fa-circle"></i>${escapeHtml(data.stage_label || 'Not Assigned')}</span>
+                                </div>
+                                <div class="workflow-team">
+                                    <div class="workflow-person"><span>Cutter</span><strong>${escapeHtml(data.cutter || 'Not assigned')}</strong></div>
+                                    <div class="workflow-person"><span>Stitcher</span><strong>${escapeHtml(data.stitcher || 'Not assigned')}</strong></div>
+                                    <div class="workflow-person"><span>Checker</span><strong>${escapeHtml(data.checker || 'Not assigned')}</strong></div>
+                                </div>
+                        </section>`;
+
+                        html += '<h6 class="workflow-section"><i class="fas fa-ruler-combined me-2"></i>Job Sizes</h6>';
+                        if (data.sizes && data.sizes.length) {
+                            html += '<div class="workflow-size-grid">';
+                            html += data.sizes.map(size =>
+                                `<div class="workflow-size"><span>${escapeHtml(size.label)}</span><strong>${escapeHtml(size.value)}</strong></div>`
+                            ).join('');
+                            html += '</div>';
+                        } else {
+                            html += '<div class="workflow-empty">No job sizes have been saved for this order yet.</div>';
+                        }
+
+                        html += '<h6 class="workflow-section"><i class="fas fa-stream me-2"></i>Work History</h6>';
+                        if (!data.logs || !data.logs.length) {
+                            html += '<div class="workflow-empty">No work activity has been recorded yet.</div>';
+                        } else {
+                            html += '<div class="workflow-log-list">';
+                            data.logs.forEach(function (log) {
+                                const stageName = escapeHtml((log.stage || 'work').replace(/_/g, ' '));
+                                html += `<article class="workflow-log">
+                                        <div class="workflow-log-top">
+                                            <h6 class="workflow-log-title">${stageName} <span class="text-muted">· ${escapeHtml(log.user || '-')}</span></h6>
+                                            <span class="workflow-log-status">${escapeHtml(log.status || 'updated')}</span>
+                                        </div>
+                                        <div class="workflow-log-meta">
+                                            Price: ${log.price != null ? Number(log.price).toFixed(2) : '-'}
+                                            ${log.completed_at ? ' · Completed ' + escapeHtml(log.completed_at) : ''}
+                                        </div>`;
+                                if (log.notes) html += `<div class="workflow-log-notes">${escapeHtml(log.notes)}</div>`;
+                                if (log.images && log.images.length) {
+                                    html += '<div class="stock-preview-images">';
+                                    log.images.forEach(function (img) {
+                                        const src = img.startsWith('http') ? img : ('{{ asset("") }}' + img.replace(/^\/+/, ''));
+                                        const safeSrc = escapeHtml(src);
+                                        html += `<a href="${safeSrc}" target="_blank" rel="noopener noreferrer"><img src="${safeSrc}" alt="Work photo"></a>`;
+                                    });
+                                    html += '</div>';
+                                }
+                                html += '</article>';
+                            });
+                            html += '</div>';
+                        }
+                        document.getElementById('workTimelineBody').innerHTML = html;
+                    })
+                    .catch(() => {
+                        document.getElementById('workTimelineBody').innerHTML = '<div class="text-danger">Failed to load.</div>';
+                    });
             });
 
             const assignModalEl = document.getElementById('assignCutterModal');
             const assignModal = assignModalEl ? new bootstrap.Modal(assignModalEl) : null;
             const assignForm = document.getElementById('assignCutterForm');
-            document.querySelectorAll('.assignCutterBtn').forEach(btn => {
-                btn.addEventListener('click', function () {
-                    const saleId = this.getAttribute('data-sale-id');
-                    const billNo = this.getAttribute('data-bill-no') || '';
-                    const cutterId = this.getAttribute('data-cutter-id') || '';
-                    document.getElementById('assignCutterBillNo').textContent = billNo ? ('Bill: ' + billNo) : '';
-                    assignForm.action = `{{ url('/sales') }}/${saleId}/assign-cutter`;
-                    document.getElementById('assign_cutter_id').value = cutterId;
-                    assignModal.show();
-                });
+            document.addEventListener('click', function (event) {
+                const btn = event.target instanceof Element ? event.target.closest('.assignCutterBtn') : null;
+                if (!btn) return;
+
+                const saleId = btn.getAttribute('data-sale-id');
+                const billNo = btn.getAttribute('data-bill-no') || '';
+                const cutterId = btn.getAttribute('data-cutter-id') || '';
+                document.getElementById('assignCutterBillNo').textContent = billNo ? ('Bill: ' + billNo) : '';
+                assignForm.action = `{{ url('/sales') }}/${saleId}/assign-cutter`;
+                document.getElementById('assign_cutter_id').value = cutterId;
+                assignModal.show();
             });
 
             const previewModalEl = document.getElementById('stockImagesPreviewModal');
@@ -651,48 +879,49 @@
             const previewTitle = document.getElementById('stockImagesPreviewModalLabel');
             const previewModal = previewModalEl ? new bootstrap.Modal(previewModalEl) : null;
 
-            document.querySelectorAll('.previewStockImagesBtn').forEach(button => {
-                button.addEventListener('click', function () {
-                    const saleId = this.getAttribute('data-sale-id');
-                    const billNo = this.getAttribute('data-bill-no') || '';
-                    previewTitle.textContent = billNo ? ('Stock Images — ' + billNo) : 'Stock Images';
-                    previewBody.innerHTML = '<div class="text-center py-4 text-muted">Loading...</div>';
-                    previewModal.show();
+            document.addEventListener('click', function (event) {
+                const button = event.target instanceof Element ? event.target.closest('.previewStockImagesBtn') : null;
+                if (!button) return;
 
-                    fetch(`{{ url('/sales/preview-stock-images') }}/${saleId}`)
-                        .then(response => response.json())
-                        .then(data => {
-                            if (!data.success || !data.items || data.items.length === 0) {
-                                previewBody.innerHTML = '<div class="text-center py-4 text-muted">No products found on this invoice.</div>';
-                                return;
-                            }
+                const saleId = button.getAttribute('data-sale-id');
+                const billNo = button.getAttribute('data-bill-no') || '';
+                previewTitle.textContent = billNo ? ('Stock Images — ' + billNo) : 'Stock Images';
+                previewBody.innerHTML = '<div class="text-center py-4 text-muted">Loading...</div>';
+                previewModal.show();
 
-                            let html = '';
-                            data.items.forEach(function (item) {
-                                html += '<div class="stock-preview-item">';
-                                html += '<h6>' + (item.name || 'Product') + '</h6>';
-                                html += '<div class="stock-preview-meta">SKU: ' + (item.sku || '-') +
-                                    (item.quantity ? (' | Qty: ' + item.quantity) : '') + '</div>';
+                fetch(`{{ url('/sales/preview-stock-images') }}/${saleId}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        if (!data.success || !data.items || data.items.length === 0) {
+                            previewBody.innerHTML = '<div class="text-center py-4 text-muted">No products found on this invoice.</div>';
+                            return;
+                        }
 
-                                if (item.images && item.images.length) {
-                                    html += '<div class="stock-preview-images">';
-                                    item.images.forEach(function (img) {
-                                        const src = img.startsWith('http') ? img : ('{{ asset("") }}' + img.replace(/^\/+/, ''));
-                                        html += `<a href="${src}" target="_blank"><img src="${src}" alt="${item.name || 'stock'}"></a>`;
-                                    });
-                                    html += '</div>';
-                                } else {
-                                    html += '<div class="stock-preview-empty">No images for this stock item.</div>';
-                                }
+                        let html = '';
+                        data.items.forEach(function (item) {
+                            html += '<div class="stock-preview-item">';
+                            html += '<h6>' + (item.name || 'Product') + '</h6>';
+                            html += '<div class="stock-preview-meta">SKU: ' + (item.sku || '-') +
+                                (item.quantity ? (' | Qty: ' + item.quantity) : '') + '</div>';
+
+                            if (item.images && item.images.length) {
+                                html += '<div class="stock-preview-images">';
+                                item.images.forEach(function (img) {
+                                    const src = img.startsWith('http') ? img : ('{{ asset("") }}' + img.replace(/^\/+/, ''));
+                                    html += `<a href="${src}" target="_blank"><img src="${src}" alt="${item.name || 'stock'}"></a>`;
+                                });
                                 html += '</div>';
-                            });
-
-                            previewBody.innerHTML = html;
-                        })
-                        .catch(function () {
-                            previewBody.innerHTML = '<div class="text-center py-4 text-danger">Failed to load images.</div>';
+                            } else {
+                                html += '<div class="stock-preview-empty">No images for this stock item.</div>';
+                            }
+                            html += '</div>';
                         });
-                });
+
+                        previewBody.innerHTML = html;
+                    })
+                    .catch(function () {
+                        previewBody.innerHTML = '<div class="text-center py-4 text-danger">Failed to load images.</div>';
+                    });
             });
 
             const statusSelects = document.querySelectorAll('.statusSelect');

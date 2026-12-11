@@ -74,6 +74,7 @@
                                     <tr>
                                       <th scope="col">Sr#</th>
                                       <th scope="col">Name</th>
+                                      <th scope="col">Category</th>
                                       <th scope="col">Action</th>
                                     </tr>
                                   </thead>
@@ -82,6 +83,7 @@
                                       <tr>
                                         <td>{{$key+1}}</td>
                                         <th scope="row">{{$data->name}}</th>
+                                        <td>{{$data->category->name ?? '-'}}</td>
                                         <td class="td-width">
 <!--                                           <a href="{{ route('stock_sub_category.edit',$data->id)}}" class="btn btn-dark btn-sm">
                                             <i class="fa fa-edit"></i>

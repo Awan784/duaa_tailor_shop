@@ -15,6 +15,7 @@ class User extends Authenticatable
     public const TYPE_CUTTER = 6;
     public const TYPE_STITCHER = 7;
     public const TYPE_CHECKER = 8;
+    public const TYPE_ALL_WORKER = 9;
 
     protected $fillable = [
         'name',
@@ -44,6 +45,7 @@ class User extends Authenticatable
             self::TYPE_CUTTER => 'Cutter',
             self::TYPE_STITCHER => 'Stitcher',
             self::TYPE_CHECKER => 'Checker',
+            self::TYPE_ALL_WORKER => 'All-in-One Worker (Cutter + Stitcher + Checker)',
         ];
     }
 
@@ -61,31 +63,63 @@ class User extends Authenticatable
             self::TYPE_CUTTER,
             self::TYPE_STITCHER,
             self::TYPE_CHECKER,
+            self::TYPE_ALL_WORKER,
         ], true);
     }
 
-    public function workerStage(): ?string
+    public function workerStages(): array
     {
-        return match ((int) $this->user_type) {
-            self::TYPE_CUTTER => SaleWorkOrder::STAGE_CUTTER,
-            self::TYPE_STITCHER => SaleWorkOrder::STAGE_STITCHER,
-            self::TYPE_CHECKER => SaleWorkOrder::STAGE_CHECKER,
+        $stages = [
+            self::TYPE_CUTTER => [SaleWorkOrder::STAGE_CUTTER],
+            self::TYPE_STITCHER => [SaleWorkOrder::STAGE_STITCHER],
+            self::TYPE_CHECKER => [SaleWorkOrder::STAGE_CHECKER],
+            self::TYPE_ALL_WORKER => [
+                SaleWorkOrder::STAGE_CUTTER,
+                SaleWorkOrder::STAGE_STITCHER,
+                SaleWorkOrder::STAGE_CHECKER,
+            ],
+        ];
+
+        return $stages[(int) $this->user_type] ?? [];
+    }
+
+    public function canPerformStage(string $stage): bool
+    {
+        return in_array($stage, $this->workerStages(), true);
+    }
+
+    public function workerStage(?SaleWorkOrder $order = null): ?string
+    {
+        if ((int) $this->user_type !== self::TYPE_ALL_WORKER) {
+            return $this->workerStages()[0] ?? null;
+        }
+
+        if (!$order) {
+            return null;
+        }
+
+        $assignedUserId = match ($order->current_stage) {
+            SaleWorkOrder::STAGE_CUTTER => $order->cutter_id,
+            SaleWorkOrder::STAGE_STITCHER => $order->stitcher_id,
+            SaleWorkOrder::STAGE_CHECKER => $order->checker_id,
             default => null,
         };
+
+        return (int) $assignedUserId === (int) $this->id ? $order->current_stage : null;
     }
 
     public static function cutters()
     {
-        return static::where('user_type', self::TYPE_CUTTER)->orderBy('name')->get();
+        return static::whereIn('user_type', [self::TYPE_CUTTER, self::TYPE_ALL_WORKER])->orderBy('name')->get();
     }
 
     public static function stitchers()
     {
-        return static::where('user_type', self::TYPE_STITCHER)->orderBy('name')->get();
+        return static::whereIn('user_type', [self::TYPE_STITCHER, self::TYPE_ALL_WORKER])->orderBy('name')->get();
     }
 
     public static function checkers()
     {
-        return static::where('user_type', self::TYPE_CHECKER)->orderBy('name')->get();
+        return static::whereIn('user_type', [self::TYPE_CHECKER, self::TYPE_ALL_WORKER])->orderBy('name')->get();
     }
 }

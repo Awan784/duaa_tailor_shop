@@ -10,7 +10,7 @@ class EnsureWorker
     public function handle(Request $request, Closure $next)
     {
         $user = $request->user();
-        if (!$user || !in_array((int) $user->user_type, [6, 7, 8], true)) {
+        if (!$user || !$user->isWorker()) {
             return redirect('/dashboard');
         }
 

@@ -17,7 +17,7 @@ class StockSubCategoryController extends Controller
      */
     public function index()
     {
-        $totalData = StockSubCategory::latest()->get();
+        $totalData = StockSubCategory::with('category')->latest()->get();
         return view('admin.stock_sub_category.index',compact('totalData'));
     }
 

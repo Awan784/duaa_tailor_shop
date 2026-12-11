@@ -4,6 +4,7 @@
 @section('content')
     @php
         $stage = $user->workerStage();
+        $allStages = count($user->workerStages()) > 1;
         $stageTag = match ($stage) {
             'cutter' => 'tag-stage-cutter',
             'stitcher' => 'tag-stage-stitcher',
@@ -15,15 +16,15 @@
     <div class="hero-card">
         <div class="tag-row">
             <span class="tag tag-role">{{ $user->roleLabel() }}</span>
-            <span class="tag {{ $stageTag }}">{{ ucfirst($stage ?? 'Work') }} Stage</span>
+            <span class="tag {{ $stageTag }}">{{ $allStages ? 'All Stages' : ucfirst($stage ?? 'Work') . ' Stage' }}</span>
             <span class="tag tag-pending">{{ $jobs->count() }} Open</span>
         </div>
         <h2>Hello, {{ explode(' ', $user->name)[0] }}</h2>
         <p class="muted">Jobs waiting for you today. Tap Open Job to start.</p>
         <div class="steps">
-            <div class="step {{ $stage === 'cutter' ? 'active' : ($stage !== 'cutter' ? 'done' : '') }}">Cut</div>
-            <div class="step {{ $stage === 'stitcher' ? 'active' : ($stage === 'checker' ? 'done' : '') }}">Stitch</div>
-            <div class="step {{ $stage === 'checker' ? 'active' : '' }}">Check</div>
+            <div class="step {{ !$allStages ? ($stage === 'cutter' ? 'active' : ($stage !== 'cutter' ? 'done' : '')) : '' }}">Cut</div>
+            <div class="step {{ !$allStages ? ($stage === 'stitcher' ? 'active' : ($stage === 'checker' ? 'done' : '')) : '' }}">Stitch</div>
+            <div class="step {{ !$allStages && $stage === 'checker' ? 'active' : '' }}">Check</div>
         </div>
         <a href="{{ route('work.history') }}" class="btn btn-outline" style="margin-top:14px;">📋 My Job History</a>
     </div>

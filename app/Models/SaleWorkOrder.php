@@ -12,6 +12,11 @@ class SaleWorkOrder extends Model
         'cutter_id',
         'stitcher_id',
         'checker_id',
+        'sizes',
+    ];
+
+    protected $casts = [
+        'sizes' => 'array',
     ];
 
     public const STAGE_PENDING = 'pending_assign';
@@ -19,6 +24,22 @@ class SaleWorkOrder extends Model
     public const STAGE_STITCHER = 'stitcher';
     public const STAGE_CHECKER = 'checker';
     public const STAGE_COMPLETED = 'work_completed';
+    public const STAGE_CUTTER_RETURNED = 'cutter_returned';
+
+    public const SIZE_FIELDS = [
+        'neck' => 'Neck',
+        'shoulders' => 'Shoulders',
+        'sleeve_length' => 'Sleeve Length',
+        'length' => 'Length',
+        'sleeve_opening' => 'Sleeve Opening',
+        'chest' => 'Chest',
+        'waist' => 'Waist',
+        'hips' => 'Hips',
+        'Asaan' => 'Asaan',
+        'Thighs' => 'Thighs',
+        'bottom_length' => 'Bottom Length',
+        'mori' => 'Mori',
+    ];
 
     public function sale()
     {
@@ -53,6 +74,7 @@ class SaleWorkOrder extends Model
             self::STAGE_STITCHER => 'Stitching',
             self::STAGE_CHECKER => 'Checking',
             self::STAGE_COMPLETED => 'Work Done',
+            self::STAGE_CUTTER_RETURNED => 'Returned by Cutter',
             default => ucfirst(str_replace('_', ' ', (string) $this->current_stage)),
         };
     }
@@ -65,6 +87,7 @@ class SaleWorkOrder extends Model
             self::STAGE_STITCHER => 'bg-info text-dark',
             self::STAGE_CHECKER => 'bg-primary',
             self::STAGE_COMPLETED => 'bg-success',
+            self::STAGE_CUTTER_RETURNED => 'bg-danger',
             default => 'bg-secondary',
         };
     }

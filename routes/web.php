@@ -16,6 +16,7 @@ use App\Http\Controllers\CashController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkOrderController;
+use App\Http\Controllers\UserLedgerReportController;
 
 Route::get('/', function () {
     return redirect('/login');
@@ -30,8 +31,10 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('/', [WorkOrderController::class, 'index'])->name('index');
         Route::get('/history', [WorkOrderController::class, 'history'])->name('history');
         Route::get('/{id}', [WorkOrderController::class, 'show'])->name('show');
+        Route::post('/{id}/sizes', [WorkOrderController::class, 'saveSizes'])->name('saveSizes');
         Route::post('/{id}/complete', [WorkOrderController::class, 'complete'])->name('complete');
         Route::post('/{id}/return-to-cutter', [WorkOrderController::class, 'returnToCutter'])->name('returnToCutter');
+        Route::post('/{id}/return-to-admin', [WorkOrderController::class, 'returnToAdmin'])->name('returnToAdmin');
     });
 
     // Admin / staff panels (workers redirected)
@@ -40,6 +43,8 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('/edit-profile', [HomeController::class, 'changePassword'])->name('password.change');
         Route::post('/edit-profile', [HomeController::class, 'changePasswordPost'])->name('password.change.post');
         Route::resource('stocks', StockController::class);
+        Route::post('stocks/{id}/refill', [StockController::class, 'refill'])->name('stocks.refill');
+        Route::get('stocks/{id}/refill-history', [StockController::class, 'refillHistory'])->name('stocks.refillHistory');
         Route::get('/expense', [StockController::class, 'expense'])->name('expense');
         Route::get('/expense/create', [StockController::class, 'expenseCreate'])->name('expense.create');
         Route::resource('customers', CustomerController::class);
@@ -66,6 +71,8 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('/get-products/{categoryId}/{subCategoryId}', [StockController::class, 'getProducts']);
         Route::get('report/stock', [StockController::class, 'Report'])->name('report.stock');
         Route::get('report/stock/print', [StockController::class, 'ReportPrint'])->name('report.stock.print');
+        Route::get('report/user-ledger', [UserLedgerReportController::class, 'index'])->name('report.user-ledger');
+        Route::get('report/user-ledger/print', [UserLedgerReportController::class, 'print'])->name('report.user-ledger.print');
 
         Route::get('assets', [AssetsController::class, 'index'])->name('assets.index');
         Route::get('assets/create', [AssetsController::class, 'create'])->name('assets.create');

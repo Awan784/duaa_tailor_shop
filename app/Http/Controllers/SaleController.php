@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\SaleWorkOrder;
 use App\Services\SaleWorkOrderService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class SaleController extends Controller
 {
@@ -26,26 +27,38 @@ class SaleController extends Controller
      */
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'from_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+        ]);
         $sku = trim((string) $request->query('sku', ''));
 
         $totalData = Sale::query()
             ->with(['workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker'])
+            ->when($filters['from_date'] ?? null, function ($q, $fromDate) {
+                $q->whereDate('date', '>=', $fromDate);
+            })
+            ->when($filters['to_date'] ?? null, function ($q, $toDate) {
+                $q->whereDate('date', '<=', $toDate);
+            })
             ->when($sku !== '', function ($q) use ($sku) {
-                // Primary filter: SKU stored in sales.products JSON (most reliable for this screen)
-                $q->whereRaw(
-                    'JSON_SEARCH(products, "one", ?, NULL, "$[*].sku") IS NOT NULL',
-                    [$sku]
-                );
-
-                // Fallback: if older sales items don't include sku in JSON,
-                // match via product_id by resolving sku to stocks.id
-                $stockId = Stock::where('sku', $sku)->value('id');
-                if ($stockId) {
-                    $q->orWhereRaw(
-                        'JSON_SEARCH(products, "one", ?, NULL, "$[*].product_id") IS NOT NULL',
-                        [(string) $stockId]
+                $q->where(function ($skuQuery) use ($sku) {
+                    // Primary filter: SKU stored in sales.products JSON (most reliable for this screen)
+                    $skuQuery->whereRaw(
+                        'JSON_SEARCH(products, "one", ?, NULL, "$[*].sku") IS NOT NULL',
+                        [$sku]
                     );
-                }
+
+                    // Fallback: if older sales items don't include sku in JSON,
+                    // match via product_id by resolving sku to stocks.id
+                    $stockId = Stock::where('sku', $sku)->value('id');
+                    if ($stockId) {
+                        $skuQuery->orWhereRaw(
+                            'JSON_SEARCH(products, "one", ?, NULL, "$[*].product_id") IS NOT NULL',
+                            [(string) $stockId]
+                        );
+                    }
+                });
             })
             ->orderBy('id', 'desc')
             ->get();
@@ -74,7 +87,10 @@ class SaleController extends Controller
             'workDone' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'work_completed')->count(),
         ];
 
-        return view('admin.sales.index', compact('totalData', 'sku', 'cutters', 'stats'));
+        return view('admin.sales.index', compact('totalData', 'sku', 'cutters', 'stats') + [
+            'fromDate' => $filters['from_date'] ?? '',
+            'toDate' => $filters['to_date'] ?? '',
+        ]);
     }
 
 
@@ -201,13 +217,24 @@ class SaleController extends Controller
     public function assignCutter(Request $request, $id)
     {
         $request->validate([
-            'cutter_id' => 'required|exists:users,id',
+            'cutter_id' => [
+                'required',
+                'integer',
+                Rule::exists('users', 'id')->whereIn('user_type', [
+                    User::TYPE_CUTTER,
+                    User::TYPE_ALL_WORKER,
+                ]),
+            ],
         ]);
 
         $sale = Sale::findOrFail($id);
         $order = $sale->workOrder;
 
-        if ($order && !in_array($order->current_stage, [SaleWorkOrder::STAGE_PENDING, SaleWorkOrder::STAGE_CUTTER], true)) {
+        if ($order && !in_array($order->current_stage, [
+            SaleWorkOrder::STAGE_PENDING,
+            SaleWorkOrder::STAGE_CUTTER,
+            SaleWorkOrder::STAGE_CUTTER_RETURNED,
+        ], true)) {
             return back()->withErrors(['cutter_id' => 'Work already moved past cutter stage.']);
         }
 
@@ -231,6 +258,13 @@ class SaleController extends Controller
         ])->findOrFail($id);
 
         $order = $sale->workOrder;
+        $sizes = collect(SaleWorkOrder::SIZE_FIELDS)
+            ->map(fn ($label, $field) => [
+                'label' => $label,
+                'value' => $order?->sizes[$field] ?? null,
+            ])
+            ->filter(fn ($size) => filled($size['value']))
+            ->values();
         $logs = $sale->workLogs->map(function ($log) {
             return [
                 'stage' => $log->stage,
@@ -253,6 +287,7 @@ class SaleController extends Controller
             'cutter' => $order?->cutter?->name,
             'stitcher' => $order?->stitcher?->name,
             'checker' => $order?->checker?->name,
+            'sizes' => $sizes,
             'logs' => $logs,
         ]);
     }

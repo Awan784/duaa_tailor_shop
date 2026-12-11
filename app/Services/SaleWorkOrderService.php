@@ -21,6 +21,11 @@ class SaleWorkOrderService
 
     public function assignCutter(Sale $sale, int $cutterId): SaleWorkOrder
     {
+        $cutter = User::findOrFail($cutterId);
+        if (!$cutter->canPerformStage(SaleWorkOrder::STAGE_CUTTER)) {
+            abort(422, 'Selected user cannot perform cutting.');
+        }
+
         $order = $this->ensureOrder($sale);
         $order->update([
             'cutter_id' => $cutterId,
@@ -56,7 +61,7 @@ class SaleWorkOrderService
         ?int $nextUserId = null
     ): SaleWorkOrder {
         return DB::transaction(function () use ($order, $user, $price, $imageFiles, $notes, $nextUserId) {
-            $stage = $user->workerStage();
+            $stage = $user->workerStage($order);
             if (!$stage || $order->current_stage !== $stage) {
                 abort(403, 'This job is not assigned to your current stage.');
             }
@@ -103,6 +108,10 @@ class SaleWorkOrderService
                 if (!$nextUserId) {
                     abort(422, 'Please select a stitcher.');
                 }
+                $nextUser = User::findOrFail($nextUserId);
+                if (!$nextUser->canPerformStage(SaleWorkOrder::STAGE_STITCHER)) {
+                    abort(422, 'Selected user cannot perform stitching.');
+                }
                 $order->update([
                     'stitcher_id' => $nextUserId,
                     'current_stage' => SaleWorkOrder::STAGE_STITCHER,
@@ -123,6 +132,10 @@ class SaleWorkOrderService
             } elseif ($stage === SaleWorkOrder::STAGE_STITCHER) {
                 if (!$nextUserId) {
                     abort(422, 'Please select a checker.');
+                }
+                $nextUser = User::findOrFail($nextUserId);
+                if (!$nextUser->canPerformStage(SaleWorkOrder::STAGE_CHECKER)) {
+                    abort(422, 'Selected user cannot perform checking.');
                 }
                 $order->update([
                     'checker_id' => $nextUserId,
@@ -156,7 +169,7 @@ class SaleWorkOrderService
         ?string $notes = null
     ): SaleWorkOrder {
         return DB::transaction(function () use ($order, $user, $imageFiles, $notes) {
-            if ($user->workerStage() !== SaleWorkOrder::STAGE_STITCHER) {
+            if ($user->workerStage($order) !== SaleWorkOrder::STAGE_STITCHER) {
                 abort(403, 'Only stitcher can return jobs.');
             }
             if ($order->current_stage !== SaleWorkOrder::STAGE_STITCHER) {
@@ -230,6 +243,53 @@ class SaleWorkOrderService
                 'user_id' => $order->cutter_id,
                 'status' => 'assigned',
             ]);
+
+            return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
+        });
+    }
+
+    public function returnToAdmin(SaleWorkOrder $order, User $user, string $notes): SaleWorkOrder
+    {
+        return DB::transaction(function () use ($order, $user, $notes) {
+            if ($user->workerStage($order) !== SaleWorkOrder::STAGE_CUTTER) {
+                abort(403, 'Only cutter can return jobs to admin.');
+            }
+            if ($order->current_stage !== SaleWorkOrder::STAGE_CUTTER) {
+                abort(403, 'This job is not with cutter.');
+            }
+            if ((int) $order->cutter_id !== (int) $user->id) {
+                abort(403, 'This job is not assigned to you.');
+            }
+            if (trim($notes) === '') {
+                abort(422, 'Please add a comment for return.');
+            }
+
+            $assigned = SaleWorkLog::where('work_order_id', $order->id)
+                ->where('stage', SaleWorkOrder::STAGE_CUTTER)
+                ->where('user_id', $user->id)
+                ->where('status', 'assigned')
+                ->latest('id')
+                ->first();
+
+            if ($assigned) {
+                $assigned->update([
+                    'status' => 'returned',
+                    'notes' => $notes,
+                    'completed_at' => now(),
+                ]);
+            } else {
+                SaleWorkLog::create([
+                    'sale_id' => $order->sale_id,
+                    'work_order_id' => $order->id,
+                    'stage' => SaleWorkOrder::STAGE_CUTTER,
+                    'user_id' => $user->id,
+                    'status' => 'returned',
+                    'notes' => $notes,
+                    'completed_at' => now(),
+                ]);
+            }
+
+            $order->update(['current_stage' => SaleWorkOrder::STAGE_CUTTER_RETURNED]);
 
             return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
         });
