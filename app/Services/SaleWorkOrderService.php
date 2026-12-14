@@ -21,35 +21,74 @@ class SaleWorkOrderService
 
     public function assignCutter(Sale $sale, int $cutterId): SaleWorkOrder
     {
-        $cutter = User::findOrFail($cutterId);
-        if (!$cutter->canPerformStage(SaleWorkOrder::STAGE_CUTTER)) {
-            abort(422, 'Selected user cannot perform cutting.');
+        return $this->assignStage($sale, SaleWorkOrder::STAGE_CUTTER, $cutterId);
+    }
+
+    public function assignStage(Sale $sale, string $stage, int $userId): SaleWorkOrder
+    {
+        if (!in_array($stage, [
+            SaleWorkOrder::STAGE_CUTTER,
+            SaleWorkOrder::STAGE_STITCHER,
+            SaleWorkOrder::STAGE_CHECKER,
+        ], true)) {
+            abort(422, 'Unknown work stage.');
+        }
+
+        $assignee = User::findOrFail($userId);
+        if (!$assignee->canPerformStage($stage)) {
+            abort(422, 'Selected user cannot perform this stage.');
         }
 
         $order = $this->ensureOrder($sale);
-        $order->update([
-            'cutter_id' => $cutterId,
-            'current_stage' => SaleWorkOrder::STAGE_CUTTER,
-        ]);
+        $returnedStages = [
+            SaleWorkOrder::STAGE_CUTTER_RETURNED,
+            SaleWorkOrder::STAGE_STITCHER_RETURNED,
+            SaleWorkOrder::STAGE_CHECKER_RETURNED,
+        ];
+        $allowedFrom = match ($stage) {
+            SaleWorkOrder::STAGE_CUTTER => array_merge([
+                SaleWorkOrder::STAGE_PENDING,
+                SaleWorkOrder::STAGE_CUTTER,
+            ], $returnedStages),
+            SaleWorkOrder::STAGE_STITCHER => array_merge([
+                SaleWorkOrder::STAGE_CUTTER,
+                SaleWorkOrder::STAGE_STITCHER,
+            ], $returnedStages),
+            SaleWorkOrder::STAGE_CHECKER => array_merge([
+                SaleWorkOrder::STAGE_STITCHER,
+                SaleWorkOrder::STAGE_CHECKER,
+            ], $returnedStages),
+        };
 
-        $existing = SaleWorkLog::where('work_order_id', $order->id)
-            ->where('stage', SaleWorkOrder::STAGE_CUTTER)
-            ->where('status', 'assigned')
-            ->first();
-
-        if ($existing) {
-            $existing->update(['user_id' => $cutterId]);
-        } else {
-            SaleWorkLog::create([
-                'sale_id' => $sale->id,
-                'work_order_id' => $order->id,
-                'stage' => SaleWorkOrder::STAGE_CUTTER,
-                'user_id' => $cutterId,
-                'status' => 'assigned',
-            ]);
+        if (!in_array($order->current_stage, $allowedFrom, true)) {
+            abort(422, 'This job cannot be assigned to that stage right now.');
         }
 
-        return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
+        return DB::transaction(function () use ($order, $stage, $userId) {
+            if (in_array($order->current_stage, [
+                SaleWorkOrder::STAGE_CUTTER,
+                SaleWorkOrder::STAGE_STITCHER,
+                SaleWorkOrder::STAGE_CHECKER,
+            ], true) && $order->current_stage !== $stage) {
+                $this->cancelOpenAssignments($order, $order->current_stage, 'Reassigned by admin');
+            }
+
+            $column = match ($stage) {
+                SaleWorkOrder::STAGE_CUTTER => 'cutter_id',
+                SaleWorkOrder::STAGE_STITCHER => 'stitcher_id',
+                SaleWorkOrder::STAGE_CHECKER => 'checker_id',
+            };
+            $sameStage = $order->current_stage === $stage;
+
+            $order->update([
+                $column => $userId,
+                'current_stage' => $stage,
+            ]);
+
+            $this->openAssignment($order, $stage, $userId, !$sameStage);
+
+            return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
+        });
     }
 
     public function completeStage(
@@ -251,48 +290,168 @@ class SaleWorkOrderService
     public function returnToAdmin(SaleWorkOrder $order, User $user, string $notes): SaleWorkOrder
     {
         return DB::transaction(function () use ($order, $user, $notes) {
-            if ($user->workerStage($order) !== SaleWorkOrder::STAGE_CUTTER) {
-                abort(403, 'Only cutter can return jobs to admin.');
+            $stage = $user->workerStage($order);
+            if (!in_array($stage, [
+                SaleWorkOrder::STAGE_CUTTER,
+                SaleWorkOrder::STAGE_STITCHER,
+                SaleWorkOrder::STAGE_CHECKER,
+            ], true)) {
+                abort(403, 'Only the assigned worker can return this job to admin.');
             }
-            if ($order->current_stage !== SaleWorkOrder::STAGE_CUTTER) {
-                abort(403, 'This job is not with cutter.');
+            if ($order->current_stage !== $stage) {
+                abort(403, 'This job is not at your stage.');
             }
-            if ((int) $order->cutter_id !== (int) $user->id) {
+
+            $assignedUserId = match ($stage) {
+                SaleWorkOrder::STAGE_CUTTER => $order->cutter_id,
+                SaleWorkOrder::STAGE_STITCHER => $order->stitcher_id,
+                SaleWorkOrder::STAGE_CHECKER => $order->checker_id,
+            };
+            if ((int) $assignedUserId !== (int) $user->id) {
                 abort(403, 'This job is not assigned to you.');
             }
             if (trim($notes) === '') {
                 abort(422, 'Please add a comment for return.');
             }
 
-            $assigned = SaleWorkLog::where('work_order_id', $order->id)
-                ->where('stage', SaleWorkOrder::STAGE_CUTTER)
-                ->where('user_id', $user->id)
-                ->where('status', 'assigned')
-                ->latest('id')
-                ->first();
-
-            if ($assigned) {
-                $assigned->update([
-                    'status' => 'returned',
-                    'notes' => $notes,
-                    'completed_at' => now(),
-                ]);
-            } else {
-                SaleWorkLog::create([
-                    'sale_id' => $order->sale_id,
-                    'work_order_id' => $order->id,
-                    'stage' => SaleWorkOrder::STAGE_CUTTER,
-                    'user_id' => $user->id,
-                    'status' => 'returned',
-                    'notes' => $notes,
-                    'completed_at' => now(),
-                ]);
-            }
-
-            $order->update(['current_stage' => SaleWorkOrder::STAGE_CUTTER_RETURNED]);
+            $this->markReturned($order, $stage, (int) $user->id, $notes);
+            $order->update([
+                'current_stage' => match ($stage) {
+                    SaleWorkOrder::STAGE_CUTTER => SaleWorkOrder::STAGE_CUTTER_RETURNED,
+                    SaleWorkOrder::STAGE_STITCHER => SaleWorkOrder::STAGE_STITCHER_RETURNED,
+                    SaleWorkOrder::STAGE_CHECKER => SaleWorkOrder::STAGE_CHECKER_RETURNED,
+                },
+            ]);
 
             return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
         });
+    }
+
+    /**
+     * Admin sends an active job backward and leaves it ready to assign again.
+     */
+    public function adminReturn(Sale $sale, string $notes): SaleWorkOrder
+    {
+        $notes = trim($notes);
+        if ($notes === '') {
+            abort(422, 'Please add a comment for return.');
+        }
+
+        $order = $sale->workOrder;
+        if (!$order) {
+            abort(422, 'This sale has no work to return.');
+        }
+
+        return DB::transaction(function () use ($order, $notes) {
+            if ($order->current_stage === SaleWorkOrder::STAGE_CUTTER) {
+                if (!$order->cutter_id) {
+                    abort(422, 'No cutter is assigned on this job.');
+                }
+                $this->markReturned($order, SaleWorkOrder::STAGE_CUTTER, (int) $order->cutter_id, $notes);
+                $order->update(['current_stage' => SaleWorkOrder::STAGE_CUTTER_RETURNED]);
+            } elseif ($order->current_stage === SaleWorkOrder::STAGE_STITCHER) {
+                if (!$order->cutter_id) {
+                    abort(422, 'No cutter is assigned on this job.');
+                }
+                if ($order->stitcher_id) {
+                    $this->markReturned($order, SaleWorkOrder::STAGE_STITCHER, (int) $order->stitcher_id, $notes);
+                }
+                $order->update(['current_stage' => SaleWorkOrder::STAGE_CUTTER]);
+                $this->openAssignment($order, SaleWorkOrder::STAGE_CUTTER, (int) $order->cutter_id, true);
+            } elseif ($order->current_stage === SaleWorkOrder::STAGE_CHECKER) {
+                if (!$order->stitcher_id) {
+                    abort(422, 'No stitcher is assigned on this job.');
+                }
+                if ($order->checker_id) {
+                    $this->markReturned($order, SaleWorkOrder::STAGE_CHECKER, (int) $order->checker_id, $notes);
+                }
+                $order->update(['current_stage' => SaleWorkOrder::STAGE_STITCHER]);
+                $this->openAssignment($order, SaleWorkOrder::STAGE_STITCHER, (int) $order->stitcher_id, true);
+            } else {
+                abort(422, 'This job cannot be returned from its current stage.');
+            }
+
+            return $order->fresh(['cutter', 'stitcher', 'checker', 'logs.user']);
+        });
+    }
+
+    protected function markReturned(SaleWorkOrder $order, string $stage, int $userId, string $notes): void
+    {
+        $assigned = SaleWorkLog::where('work_order_id', $order->id)
+            ->where('stage', $stage)
+            ->where('user_id', $userId)
+            ->where('status', 'assigned')
+            ->latest('id')
+            ->first();
+
+        if ($assigned) {
+            $assigned->update([
+                'status' => 'returned',
+                'notes' => $notes,
+                'completed_at' => now(),
+            ]);
+            return;
+        }
+
+        SaleWorkLog::create([
+            'sale_id' => $order->sale_id,
+            'work_order_id' => $order->id,
+            'stage' => $stage,
+            'user_id' => $userId,
+            'status' => 'returned',
+            'notes' => $notes,
+            'completed_at' => now(),
+        ]);
+    }
+
+    protected function cancelOpenAssignments(SaleWorkOrder $order, string $stage, ?string $notes = null): void
+    {
+        SaleWorkLog::where('work_order_id', $order->id)
+            ->where('stage', $stage)
+            ->where('status', 'assigned')
+            ->update([
+                'status' => 'cancelled',
+                'notes' => $notes,
+                'completed_at' => now(),
+            ]);
+    }
+
+    protected function openAssignment(SaleWorkOrder $order, string $stage, int $userId, bool $fresh = false): void
+    {
+        if ($fresh) {
+            SaleWorkLog::where('work_order_id', $order->id)
+                ->where('stage', $stage)
+                ->where('status', 'assigned')
+                ->update(['status' => 'cancelled']);
+
+            SaleWorkLog::create([
+                'sale_id' => $order->sale_id,
+                'work_order_id' => $order->id,
+                'stage' => $stage,
+                'user_id' => $userId,
+                'status' => 'assigned',
+            ]);
+            return;
+        }
+
+        $existing = SaleWorkLog::where('work_order_id', $order->id)
+            ->where('stage', $stage)
+            ->where('status', 'assigned')
+            ->latest('id')
+            ->first();
+
+        if ($existing) {
+            $existing->update(['user_id' => $userId]);
+            return;
+        }
+
+        SaleWorkLog::create([
+            'sale_id' => $order->sale_id,
+            'work_order_id' => $order->id,
+            'stage' => $stage,
+            'user_id' => $userId,
+            'status' => 'assigned',
+        ]);
     }
 
     protected function storeImages(array $files): array

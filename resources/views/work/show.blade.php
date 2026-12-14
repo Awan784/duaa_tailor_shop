@@ -157,14 +157,18 @@
 
     <div class="work-tab-panel" id="work-panel-history" role="tabpanel" aria-labelledby="work-tab-history"
          data-work-panel="history">
-    @if($latestReturn && $stage === 'cutter')
-        <div class="section-title">Returned By Stitcher</div>
+    @php
+        $lastCompletedId = (int) ($order->logs->where('status', 'completed')->max('id') ?? 0);
+        $showReturnBanner = $latestReturn && (int) $latestReturn->id > $lastCompletedId;
+    @endphp
+    @if($showReturnBanner)
+        <div class="section-title">Job Returned</div>
         <div class="card" style="border:2px solid #b42318;background:#fff5f5;">
             <div class="tag-row">
                 <span class="tag" style="background:#b42318;color:#fff;">Returned</span>
                 <span class="tag tag-pending">Fix & forward again</span>
             </div>
-            <strong>{{ $latestReturn->user->name ?? 'Stitcher' }}</strong>
+            <strong>{{ $latestReturn->user->name ?? ucfirst($latestReturn->stage) }}</strong>
             @if($latestReturn->notes)
                 <div style="margin-top:8px;font-weight:600;">{{ $latestReturn->notes }}</div>
             @endif
@@ -177,7 +181,9 @@
                     @endforeach
                 </div>
             @endif
-            <div class="muted" style="margin-top:8px;">Your previous price was reset to 0. You can add price again (optional).</div>
+            @if($stage === 'cutter' && count($latestReturn->images_list))
+                <div class="muted" style="margin-top:8px;">Your previous price was reset to 0. You can add price again (optional).</div>
+            @endif
         </div>
     @endif
 
@@ -222,7 +228,7 @@
             </div>
         @endforeach
     @endif
-    @unless(($latestReturn && $stage === 'cutter') || $historyLogs->count())
+    @unless($showReturnBanner || $historyLogs->count())
         <div class="card empty-state">
             <div class="big">↻</div>
             <h3>No updates yet</h3>
@@ -316,14 +322,14 @@
         </div>
     @endif
 
-    @if($stage === 'cutter')
+    @if(in_array($stage, ['cutter', 'stitcher', 'checker'], true))
         <div class="section-title">Return To Admin</div>
         <div class="card" style="border:2px solid #b42318;background:#fff8f7;">
             <div class="tag-row">
                 <span class="tag" style="background:#b42318;color:#fff;">Return Job</span>
                 <span class="tag tag-pending">Comment required</span>
             </div>
-            <p class="muted" style="margin:0 0 10px;">Return this job to admin with a comment. Admin can review it and assign it to a cutter again.</p>
+            <p class="muted" style="margin:0 0 10px;">Return this job to admin with a comment. Admin can review it and assign a cutter, stitcher, or checker again.</p>
             <form action="{{ route('work.returnToAdmin', $order->id) }}" method="POST"
                   onsubmit="return confirm('Return this job to admin?');">
                 @csrf

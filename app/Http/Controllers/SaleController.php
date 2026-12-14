@@ -74,7 +74,14 @@ class SaleController extends Controller
             }
         });
 
-        $cutters = User::cutters();
+        $workerOptions = collect([
+            'cutter' => User::cutters(),
+            'stitcher' => User::stitchers(),
+            'checker' => User::checkers(),
+        ])->map(fn ($users) => $users->map(fn (User $user) => [
+            'id' => $user->id,
+            'label' => $user->name.($user->phone ? ' ('.$user->phone.')' : ''),
+        ])->values())->all();
 
         $stats = [
             'total' => $totalData->count(),
@@ -87,7 +94,7 @@ class SaleController extends Controller
             'workDone' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'work_completed')->count(),
         ];
 
-        return view('admin.sales.index', compact('totalData', 'sku', 'cutters', 'stats') + [
+        return view('admin.sales.index', compact('totalData', 'sku', 'workerOptions', 'stats') + [
             'fromDate' => $filters['from_date'] ?? '',
             'toDate' => $filters['to_date'] ?? '',
         ]);
@@ -216,35 +223,77 @@ class SaleController extends Controller
 
     public function assignCutter(Request $request, $id)
     {
-        $request->validate([
-            'cutter_id' => [
+        $request->merge([
+            'role' => SaleWorkOrder::STAGE_CUTTER,
+            'user_id' => $request->input('cutter_id'),
+        ]);
+
+        return $this->assignWorker($request, $id);
+    }
+
+    public function assignWorker(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'role' => [
                 'required',
-                'integer',
-                Rule::exists('users', 'id')->whereIn('user_type', [
-                    User::TYPE_CUTTER,
-                    User::TYPE_ALL_WORKER,
+                Rule::in([
+                    SaleWorkOrder::STAGE_CUTTER,
+                    SaleWorkOrder::STAGE_STITCHER,
+                    SaleWorkOrder::STAGE_CHECKER,
                 ]),
             ],
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+
+        $assignee = User::findOrFail($validated['user_id']);
+        if (!$assignee->canPerformStage($validated['role'])) {
+            return back()->withErrors(['user_id' => 'Selected user cannot perform this stage.']);
+        }
+
+        $sale = Sale::findOrFail($id);
+
+        try {
+            $this->workOrderService->assignStage($sale, $validated['role'], (int) $assignee->id);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return back()->withErrors(['user_id' => $e->getMessage()]);
+        }
+
+        $label = match ($validated['role']) {
+            SaleWorkOrder::STAGE_STITCHER => 'Stitcher',
+            SaleWorkOrder::STAGE_CHECKER => 'Checker',
+            default => 'Cutter',
+        };
+        $message = $label.' assigned.';
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => $message]);
+        }
+
+        return back()->with('success', $message);
+    }
+
+    public function returnWork(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'notes' => ['required', 'string', 'max:1000'],
         ]);
 
         $sale = Sale::findOrFail($id);
-        $order = $sale->workOrder;
 
-        if ($order && !in_array($order->current_stage, [
-            SaleWorkOrder::STAGE_PENDING,
-            SaleWorkOrder::STAGE_CUTTER,
-            SaleWorkOrder::STAGE_CUTTER_RETURNED,
-        ], true)) {
-            return back()->withErrors(['cutter_id' => 'Work already moved past cutter stage.']);
+        try {
+            $order = $this->workOrderService->adminReturn($sale, $validated['notes']);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return back()->withErrors(['notes' => $e->getMessage()]);
         }
 
-        $this->workOrderService->assignCutter($sale, (int) $request->cutter_id);
+        $message = match ($order->current_stage) {
+            SaleWorkOrder::STAGE_CUTTER => 'Job returned to the cutter.',
+            SaleWorkOrder::STAGE_STITCHER => 'Job returned to the stitcher.',
+            SaleWorkOrder::STAGE_CUTTER_RETURNED => 'Job returned. Assign a cutter, stitcher, or checker again.',
+            default => 'Job returned.',
+        };
 
-        if ($request->expectsJson()) {
-            return response()->json(['success' => true, 'message' => 'Cutter assigned.']);
-        }
-
-        return back()->with('success', 'Cutter assigned.');
+        return back()->with('success', $message);
     }
 
     public function workTimeline($id)

@@ -189,10 +189,6 @@ class WorkOrderController extends Controller
         $order = SaleWorkOrder::findOrFail($id);
         $this->authorizeJob($order, $user);
 
-        if ($user->workerStage($order) !== SaleWorkOrder::STAGE_CUTTER) {
-            abort(403, 'Only cutter can return jobs to admin.');
-        }
-
         $validated = $request->validate([
             'notes' => ['required', 'string', 'max:1000'],
         ]);

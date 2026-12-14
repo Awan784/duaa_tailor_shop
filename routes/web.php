@@ -61,6 +61,8 @@ Route::group(['middleware' => 'auth'], function () {
         Route::post('/sales/upload-images/store', [SaleController::class, 'storeUploadedImages'])->name('sales.storeUploadedImages');
         Route::get('/sales/preview-stock-images/{id}', [SaleController::class, 'previewStockImages'])->name('sales.previewStockImages');
         Route::post('/sales/{id}/assign-cutter', [SaleController::class, 'assignCutter'])->name('sales.assignCutter');
+        Route::post('/sales/{id}/assign-worker', [SaleController::class, 'assignWorker'])->name('sales.assignWorker');
+        Route::post('/sales/{id}/return-work', [SaleController::class, 'returnWork'])->name('sales.returnWork');
         Route::get('/sales/{id}/work-timeline', [SaleController::class, 'workTimeline'])->name('sales.workTimeline');
 
         Route::resource('stock_category', StockCategoryController::class);

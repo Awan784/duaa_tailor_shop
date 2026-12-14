@@ -18,6 +18,19 @@
                 </div>
             </div>
 
+            @if(session('success') || (isset($errors) && $errors->any()))
+                <div class="row mb-3">
+                    <div class="col-12">
+                        @if(session('success'))
+                            <div class="alert alert-success mb-2">{{ session('success') }}</div>
+                        @endif
+                        @if(isset($errors) && $errors->any())
+                            <div class="alert alert-danger mb-0">{{ $errors->first() }}</div>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             <div class="row g-3 mb-3">
                 <div class="col-6 col-xl-3">
                     <div class="sale-kpi sale-kpi-ink">
@@ -136,10 +149,20 @@
                                             'stitcher' => 'sale-tag-stitcher',
                                             'checker' => 'sale-tag-checker',
                                             'work_completed' => 'sale-tag-done',
-                                            'cutter_returned' => 'sale-tag-returned',
+                                            'cutter_returned', 'stitcher_returned', 'checker_returned' => 'sale-tag-returned',
                                             default => 'sale-tag-muted',
                                         };
-                                        $stageLabel = $stage === 'cutter_returned' ? 'Returned by Cutter' : ($wo?->stageLabel() ?? 'Not Assigned');
+                                        $stageLabel = $wo?->stageLabel() ?? 'Not Assigned';
+                                        $isReturned = in_array($stage, ['cutter_returned', 'stitcher_returned', 'checker_returned'], true);
+                                        $canAssignCutter = !$wo || in_array($stage, ['pending_assign', 'cutter'], true) || $isReturned;
+                                        $canAssignStitcher = $wo && (in_array($stage, ['cutter', 'stitcher'], true) || $isReturned);
+                                        $canAssignChecker = $wo && (in_array($stage, ['stitcher', 'checker'], true) || $isReturned);
+                                        $canReturn = $wo && in_array($stage, ['cutter', 'stitcher', 'checker'], true);
+                                        $returnHint = match ($stage) {
+                                            'stitcher' => 'Send this job back to the cutter.',
+                                            'checker' => 'Send this job back to the stitcher.',
+                                            default => 'Take this job back. You can assign a cutter, stitcher, or checker again.',
+                                        };
                                         $createdName = $data->createdByUser->name
                                             ?? optional($data->createdBy)->name
                                             ?? ($data->created_by ? ('User #'.$data->created_by) : '-');
@@ -180,19 +203,52 @@
                                                     <button type="button"
                                                             class="sale-tag {{ $stageClass }} workTimelineBtn border-0"
                                                             data-sale-id="{{ $data->id }}"
-                                                            title="{{ $stage === 'cutter_returned' ? 'View cutter return comment and date' : 'View work flow' }}">
+                                                            title="{{ $isReturned ? 'View return comment and date' : 'View work flow' }}">
                                                         {{ $stageLabel }}
                                                     </button>
                                                 @else
                                                     <span class="sale-tag sale-tag-muted">Not Assigned</span>
                                                 @endif
-                                                @if(!$wo || in_array($wo->current_stage, ['pending_assign', 'cutter', 'cutter_returned'], true))
+                                                @if($canAssignCutter)
                                                     <button type="button"
-                                                            class="btn btn-sm sale-assign-btn assignCutterBtn"
+                                                            class="btn btn-sm sale-assign-btn assignWorkerBtn"
                                                             data-sale-id="{{ $data->id }}"
                                                             data-bill-no="{{ $data->bill_no }}"
-                                                            data-cutter-id="{{ $wo->cutter_id ?? '' }}">
+                                                            data-role="cutter"
+                                                            data-user-id="{{ $wo->cutter_id ?? '' }}"
+                                                            data-hint="This job will go to the selected cutter.">
                                                         Assign Cutter
+                                                    </button>
+                                                @endif
+                                                @if($canAssignStitcher)
+                                                    <button type="button"
+                                                            class="btn btn-sm sale-assign-btn assignWorkerBtn"
+                                                            data-sale-id="{{ $data->id }}"
+                                                            data-bill-no="{{ $data->bill_no }}"
+                                                            data-role="stitcher"
+                                                            data-user-id="{{ $wo->stitcher_id ?? '' }}"
+                                                            data-hint="This job will go to the selected stitcher.">
+                                                        Assign Stitcher
+                                                    </button>
+                                                @endif
+                                                @if($canAssignChecker)
+                                                    <button type="button"
+                                                            class="btn btn-sm sale-assign-btn assignWorkerBtn"
+                                                            data-sale-id="{{ $data->id }}"
+                                                            data-bill-no="{{ $data->bill_no }}"
+                                                            data-role="checker"
+                                                            data-user-id="{{ $wo->checker_id ?? '' }}"
+                                                            data-hint="This job will go to the selected checker.">
+                                                        Assign Checker
+                                                    </button>
+                                                @endif
+                                                @if($canReturn)
+                                                    <button type="button"
+                                                            class="btn btn-sm sale-return-btn returnWorkBtn"
+                                                            data-sale-id="{{ $data->id }}"
+                                                            data-bill-no="{{ $data->bill_no }}"
+                                                            data-hint="{{ $returnHint }}">
+                                                        {{ $stage === 'stitcher' ? 'Return to Cutter' : ($stage === 'checker' ? 'Return to Stitcher' : 'Return') }}
                                                     </button>
                                                 @endif
                                             </div>
@@ -352,29 +408,55 @@
         </div>
     </div>
 
-    <!-- Assign Cutter Modal -->
-    <div class="modal fade" id="assignCutterModal" tabindex="-1" aria-labelledby="assignCutterModalLabel" aria-hidden="true">
+    <script type="application/json" id="workAssigneeOptions">@json($workerOptions ?? [])</script>
+
+    <!-- Assign Worker Modal -->
+    <div class="modal fade" id="assignWorkerModal" tabindex="-1" aria-labelledby="assignWorkerModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
             <div class="modal-content">
-                <form id="assignCutterForm" method="POST">
+                <form id="assignWorkerForm" method="POST">
                     @csrf
+                    <input type="hidden" name="role" id="assign_role">
                     <div class="modal-header">
-                        <h5 class="modal-title" id="assignCutterModalLabel">Assign Cutter</h5>
+                        <h5 class="modal-title" id="assignWorkerModalLabel">Assign Worker</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="mb-2" id="assignCutterBillNo"></p>
-                        <label class="form-label" for="assign_cutter_id">Cutter</label>
-                        <select name="cutter_id" id="assign_cutter_id" class="form-control" required>
-                            <option value="">Select Cutter</option>
-                            @foreach(($cutters ?? []) as $cutter)
-                                <option value="{{ $cutter->id }}">{{ $cutter->name }}@if($cutter->phone) ({{ $cutter->phone }})@endif</option>
-                            @endforeach
+                        <p class="mb-2" id="assignWorkerBillNo"></p>
+                        <p class="text-muted small mb-3" id="assignWorkerHint"></p>
+                        <label class="form-label" for="assign_user_id" id="assignWorkerUserLabel">Worker</label>
+                        <select name="user_id" id="assign_user_id" class="form-control" required>
+                            <option value="">Select person</option>
                         </select>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                         <button type="submit" class="btn btn-primary">Assign</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Return Work Modal -->
+    <div class="modal fade" id="returnWorkModal" tabindex="-1" aria-labelledby="returnWorkModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
+            <div class="modal-content">
+                <form id="returnWorkForm" method="POST">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="returnWorkModalLabel">Return Job</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2" id="returnWorkBillNo"></p>
+                        <p class="text-muted small mb-3" id="returnWorkHint"></p>
+                        <label class="form-label" for="return_work_notes">Return comment</label>
+                        <textarea name="notes" id="return_work_notes" class="form-control" rows="3" maxlength="1000" required placeholder="Why is this job being returned?"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger">Return</button>
                     </div>
                 </form>
             </div>
@@ -524,6 +606,20 @@
             background: #2c2a26;
             color: #fff;
             border-color: #2c2a26;
+        }
+        .sale-return-btn {
+            border: 1px solid #f3c7c3;
+            background: #fff8f7;
+            color: #b42318;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+        }
+        .sale-return-btn:hover {
+            background: #b42318;
+            color: #fff;
+            border-color: #b42318;
         }
 
         .sale-actions {
@@ -768,7 +864,7 @@
                 });
             });
 
-            ['workTimelineModal', 'assignCutterModal', 'stockImagesPreviewModal'].forEach(function (modalId) {
+            ['workTimelineModal', 'assignWorkerModal', 'returnWorkModal', 'stockImagesPreviewModal'].forEach(function (modalId) {
                 const modal = document.getElementById(modalId);
                 if (modal && modal.parentElement !== document.body) {
                     document.body.appendChild(modal);
@@ -862,20 +958,58 @@
                     });
             });
 
-            const assignModalEl = document.getElementById('assignCutterModal');
+            const assigneeOptionsEl = document.getElementById('workAssigneeOptions');
+            const assigneeOptions = assigneeOptionsEl ? JSON.parse(assigneeOptionsEl.textContent || '{}') : {};
+            const roleLabels = { cutter: 'Cutter', stitcher: 'Stitcher', checker: 'Checker' };
+            const assignModalEl = document.getElementById('assignWorkerModal');
             const assignModal = assignModalEl ? new bootstrap.Modal(assignModalEl) : null;
-            const assignForm = document.getElementById('assignCutterForm');
+            const assignForm = document.getElementById('assignWorkerForm');
             document.addEventListener('click', function (event) {
-                const btn = event.target instanceof Element ? event.target.closest('.assignCutterBtn') : null;
-                if (!btn) return;
+                const btn = event.target instanceof Element ? event.target.closest('.assignWorkerBtn') : null;
+                if (!btn || !assignModal) return;
 
                 const saleId = btn.getAttribute('data-sale-id');
                 const billNo = btn.getAttribute('data-bill-no') || '';
-                const cutterId = btn.getAttribute('data-cutter-id') || '';
-                document.getElementById('assignCutterBillNo').textContent = billNo ? ('Bill: ' + billNo) : '';
-                assignForm.action = `{{ url('/sales') }}/${saleId}/assign-cutter`;
-                document.getElementById('assign_cutter_id').value = cutterId;
+                const role = btn.getAttribute('data-role') || 'cutter';
+                const selectedId = btn.getAttribute('data-user-id') || '';
+                const roleLabel = roleLabels[role] || 'Worker';
+                document.getElementById('assignWorkerModalLabel').textContent = 'Assign ' + roleLabel;
+                document.getElementById('assignWorkerUserLabel').textContent = roleLabel;
+                document.getElementById('assignWorkerBillNo').textContent = billNo ? ('Bill: ' + billNo) : '';
+                document.getElementById('assignWorkerHint').textContent = btn.getAttribute('data-hint') || '';
+                document.getElementById('assign_role').value = role;
+                assignForm.action = `{{ url('/sales') }}/${saleId}/assign-worker`;
+
+                const select = document.getElementById('assign_user_id');
+                select.innerHTML = '';
+                const placeholder = document.createElement('option');
+                placeholder.value = '';
+                placeholder.textContent = 'Select ' + roleLabel;
+                select.appendChild(placeholder);
+                (assigneeOptions[role] || []).forEach(function (person) {
+                    const option = document.createElement('option');
+                    option.value = person.id;
+                    option.textContent = person.label;
+                    if (String(person.id) === String(selectedId)) option.selected = true;
+                    select.appendChild(option);
+                });
                 assignModal.show();
+            });
+
+            const returnModalEl = document.getElementById('returnWorkModal');
+            const returnModal = returnModalEl ? new bootstrap.Modal(returnModalEl) : null;
+            const returnForm = document.getElementById('returnWorkForm');
+            document.addEventListener('click', function (event) {
+                const btn = event.target instanceof Element ? event.target.closest('.returnWorkBtn') : null;
+                if (!btn || !returnModal) return;
+
+                const saleId = btn.getAttribute('data-sale-id');
+                const billNo = btn.getAttribute('data-bill-no') || '';
+                document.getElementById('returnWorkBillNo').textContent = billNo ? ('Bill: ' + billNo) : '';
+                document.getElementById('returnWorkHint').textContent = btn.getAttribute('data-hint') || '';
+                document.getElementById('return_work_notes').value = '';
+                returnForm.action = `{{ url('/sales') }}/${saleId}/return-work`;
+                returnModal.show();
             });
 
             const previewModalEl = document.getElementById('stockImagesPreviewModal');

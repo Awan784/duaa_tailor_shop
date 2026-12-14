@@ -25,6 +25,8 @@ class SaleWorkOrder extends Model
     public const STAGE_CHECKER = 'checker';
     public const STAGE_COMPLETED = 'work_completed';
     public const STAGE_CUTTER_RETURNED = 'cutter_returned';
+    public const STAGE_STITCHER_RETURNED = 'stitcher_returned';
+    public const STAGE_CHECKER_RETURNED = 'checker_returned';
 
     public const SIZE_FIELDS = [
         'neck' => 'Neck',
@@ -75,6 +77,8 @@ class SaleWorkOrder extends Model
             self::STAGE_CHECKER => 'Checking',
             self::STAGE_COMPLETED => 'Work Done',
             self::STAGE_CUTTER_RETURNED => 'Returned by Cutter',
+            self::STAGE_STITCHER_RETURNED => 'Returned by Stitcher',
+            self::STAGE_CHECKER_RETURNED => 'Returned by Checker',
             default => ucfirst(str_replace('_', ' ', (string) $this->current_stage)),
         };
     }
@@ -88,6 +92,8 @@ class SaleWorkOrder extends Model
             self::STAGE_CHECKER => 'bg-primary',
             self::STAGE_COMPLETED => 'bg-success',
             self::STAGE_CUTTER_RETURNED => 'bg-danger',
+            self::STAGE_STITCHER_RETURNED => 'bg-danger',
+            self::STAGE_CHECKER_RETURNED => 'bg-danger',
             default => 'bg-secondary',
         };
     }
