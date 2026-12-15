@@ -149,7 +149,18 @@ class SaleController extends Controller
      */
     public function store(Request $request)
     {
-        $requestData = $request->except(['cutter_id']);
+        $requestData = $request->except(['cutter_id', 'invoice_mode', 'category_id', 'sub_category']);
+        $lines = $this->preparedSaleLines($request);
+        if ($lines === []) {
+            $message = $request->input('invoice_mode') === 'without_product'
+                ? 'Add at least one expense.'
+                : 'Add at least one product.';
+            return back()->withErrors(['products' => $message])->withInput();
+        }
+        $requestData['products'] = json_encode($lines);
+        if ($request->input('invoice_mode') === 'without_product') {
+            $requestData['warehouse_id'] = null;
+        }
         // Ensure created_by is set to the authenticated user's ID
         $requestData['created_by'] = auth()->id();
         $sale = Sale::create($requestData);
@@ -167,17 +178,18 @@ class SaleController extends Controller
         }
 
         // stock quantity - deduct from selected warehouse
-        $products = json_decode($requestData['products'], true);
-        $warehouseId = $requestData['warehouse_id'] ?? $sale->warehouse_id;
-        foreach ($products as $product) {
-            if (($product['type'] ?? 'product') === 'expense') {
-                continue;
+        $warehouseId = $sale->warehouse_id;
+        if ($warehouseId) {
+            foreach ($lines as $product) {
+                if (($product['type'] ?? 'product') === 'expense') {
+                    continue;
+                }
+                Stock::adjustWarehouseQuantity(
+                    $product['product_id'],
+                    $warehouseId,
+                    -1 * (float) $product['quantity']
+                );
             }
-            Stock::adjustWarehouseQuantity(
-                $product['product_id'],
-                $warehouseId,
-                -1 * (float) $product['quantity']
-            );
         }
         if ($requestData['cash_received'] > 0) {
             Ledger::create([
@@ -233,6 +245,8 @@ class SaleController extends Controller
 
     public function assignWorker(Request $request, $id)
     {
+        abort_unless((int) auth()->user()->user_type === User::TYPE_ADMIN, 403);
+
         $validated = $request->validate([
             'role' => [
                 'required',
@@ -274,6 +288,8 @@ class SaleController extends Controller
 
     public function returnWork(Request $request, $id)
     {
+        abort_unless((int) auth()->user()->user_type === User::TYPE_ADMIN, 403);
+
         $validated = $request->validate([
             'notes' => ['required', 'string', 'max:1000'],
         ]);
@@ -347,12 +363,20 @@ class SaleController extends Controller
 
     public function update(Request $request, $id)
     {
-        $requestData = $request->all();
+        $requestData = $request->except(['invoice_mode', 'category_id', 'sub_category', '_method', '_token']);
 
         $sale = Sale::find($id);
 
-        // Decode the new products data from the request
-        $newProducts = json_decode($requestData['products'], true);
+        $newProducts = $this->preparedSaleLines($request);
+        if ($newProducts === []) {
+            $message = $request->input('invoice_mode') === 'without_product'
+                ? 'Add at least one expense.'
+                : 'Add at least one product.';
+            return back()->withErrors(['products' => $message])->withInput();
+        }
+        if ($request->input('invoice_mode') === 'without_product') {
+            $requestData['warehouse_id'] = null;
+        }
 
         // Get existing products associated with the sale
         $existingProducts = json_decode($sale->products, true) ?? [];
@@ -369,11 +393,13 @@ class SaleController extends Controller
         unset($newProduct);
 
         $oldWarehouseId = $sale->warehouse_id;
-        $newWarehouseId = $requestData['warehouse_id'] ?? $oldWarehouseId;
+        $newWarehouseId = array_key_exists('warehouse_id', $requestData)
+            ? $requestData['warehouse_id']
+            : $oldWarehouseId;
 
         // Restore qty to previous warehouse, then deduct from current warehouse
         foreach ($existingProducts as $existingProduct) {
-            if (($existingProduct['type'] ?? 'product') === 'expense') {
+            if (($existingProduct['type'] ?? 'product') === 'expense' || !$oldWarehouseId) {
                 continue;
             }
             Stock::adjustWarehouseQuantity(
@@ -384,7 +410,7 @@ class SaleController extends Controller
         }
 
         foreach ($newProducts as $newProduct) {
-            if (($newProduct['type'] ?? 'product') === 'expense') {
+            if (($newProduct['type'] ?? 'product') === 'expense' || !$newWarehouseId) {
                 continue;
             }
             Stock::adjustWarehouseQuantity(
@@ -641,5 +667,24 @@ class SaleController extends Controller
             'message' => 'Images uploaded successfully!',
             'images'  => $existingImages
         ]);
+    }
+
+    protected function preparedSaleLines(Request $request): array
+    {
+        $lines = json_decode($request->input('products', '[]'), true);
+        if (!is_array($lines)) {
+            $lines = [];
+        }
+
+        $lines = array_values(array_filter($lines, fn ($line) => is_array($line) && !empty($line['product_id'])));
+
+        if ($request->input('invoice_mode') === 'without_product') {
+            $lines = array_values(array_filter(
+                $lines,
+                fn ($line) => ($line['type'] ?? 'product') === 'expense'
+            ));
+        }
+
+        return $lines;
     }
 }

@@ -146,6 +146,41 @@ $(document).ready(function() {
         $('#net_total').val(netTotal.toFixed(2));
     }
 
+    function invoiceWithoutProduct() {
+        return $('input[name="invoice_mode"]:checked').val() === 'without_product';
+    }
+
+    function applyInvoiceMode() {
+        var without = invoiceWithoutProduct();
+        $('.product-only').toggle(!without);
+        $('.product-only').find('select, input').each(function () {
+            var $field = $(this);
+            if (without) {
+                if ($field.prop('required')) {
+                    $field.data('was-required', true);
+                    $field.prop('required', false);
+                }
+                $field.prop('disabled', true);
+            } else {
+                $field.prop('disabled', false);
+                if ($field.data('was-required')) {
+                    $field.prop('required', true);
+                }
+            }
+        });
+
+        if (without) {
+            $('#myTable tbody tr').filter(function () {
+                var rowId = String($(this).data('id') || '');
+                return $(this).data('type') !== 'expense' && rowId.indexOf('expense_') !== 0;
+            }).remove();
+            updateSubtotal();
+        }
+    }
+
+    $('input[name="invoice_mode"]').on('change', applyInvoiceMode);
+    applyInvoiceMode();
+
     // Auto select input value on focus
     $(document).on('click', 'input', function() {
         $(this).select();
@@ -165,8 +200,15 @@ $(document).ready(function() {
     $('#salesForm').on('submit', function(event) {
         event.preventDefault();
 
+        if (invoiceWithoutProduct()) {
+            $('#myTable tbody tr').filter(function () {
+                var rowId = String($(this).data('id') || '');
+                return $(this).data('type') !== 'expense' && rowId.indexOf('expense_') !== 0;
+            }).remove();
+        }
+
         if ($('#myTable tbody tr').length === 0) {
-            alert('You did not select any product.');
+            alert(invoiceWithoutProduct() ? 'Add at least one expense.' : 'You did not select any product.');
             return;
         }
 

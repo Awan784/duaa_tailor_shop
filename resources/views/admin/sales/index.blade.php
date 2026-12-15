@@ -209,7 +209,7 @@
                                                 @else
                                                     <span class="sale-tag sale-tag-muted">Not Assigned</span>
                                                 @endif
-                                                @if($canAssignCutter)
+                                                @if(auth()->user()->user_type == 1 && $canAssignCutter)
                                                     <button type="button"
                                                             class="btn btn-sm sale-assign-btn assignWorkerBtn"
                                                             data-sale-id="{{ $data->id }}"
@@ -220,7 +220,7 @@
                                                         Assign Cutter
                                                     </button>
                                                 @endif
-                                                @if($canAssignStitcher)
+                                                @if(auth()->user()->user_type == 1 && $canAssignStitcher)
                                                     <button type="button"
                                                             class="btn btn-sm sale-assign-btn assignWorkerBtn"
                                                             data-sale-id="{{ $data->id }}"
@@ -231,7 +231,7 @@
                                                         Assign Stitcher
                                                     </button>
                                                 @endif
-                                                @if($canAssignChecker)
+                                                @if(auth()->user()->user_type == 1 && $canAssignChecker)
                                                     <button type="button"
                                                             class="btn btn-sm sale-assign-btn assignWorkerBtn"
                                                             data-sale-id="{{ $data->id }}"
@@ -242,7 +242,7 @@
                                                         Assign Checker
                                                     </button>
                                                 @endif
-                                                @if($canReturn)
+                                                @if(auth()->user()->user_type == 1 && $canReturn)
                                                     <button type="button"
                                                             class="btn btn-sm sale-return-btn returnWorkBtn"
                                                             data-sale-id="{{ $data->id }}"

@@ -59,7 +59,8 @@ class Sale extends Model
                         'quantity' => $product['quantity'],
                         'unit_price' => $product['unit_price'],
                         'sub_total' => $product['sub_total'],
-                        'sku' => $product['sku'] ?? 'undefined'
+                        'sku' => $product['sku'] ?? 'undefined',
+                        'type' => $product['type'] ?? ((int) $stock->expense === 1 ? 'expense' : 'product'),
                     ];
                 }
             }

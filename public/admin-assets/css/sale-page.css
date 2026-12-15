@@ -1,4 +1,45 @@
 
+.sale-mode {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+.sale-mode .form-label {
+    width: 100%;
+    margin-bottom: 0;
+}
+form label.sale-mode-option {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    margin: 0 !important;
+    padding: 8px 14px;
+    border: 1px solid #d0d7e2;
+    border-radius: 999px;
+    background: #fff !important;
+    color: #2c2a26 !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    line-height: 1.2;
+    cursor: pointer;
+}
+form label.sale-mode-option:has(input:checked) {
+    border-color: #2c2a26 !important;
+    background: #2c2a26 !important;
+    color: #fff !important;
+}
+form label.sale-mode-option input {
+    width: 16px !important;
+    height: 16px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    accent-color: #c2a15a;
+    flex: 0 0 auto;
+}
 .select2-container--default .select2-selection--single {
     height: 40px;
     box-shadow: none;

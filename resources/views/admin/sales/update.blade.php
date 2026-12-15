@@ -41,9 +41,29 @@
                                         </div>
                                     </div>
                                 </div>
+                                @php
+                                    $saleLines = $edit->getProducts();
+                                    $invoiceMode = collect($saleLines)->contains(fn ($line) => ($line['type'] ?? 'product') !== 'expense')
+                                        ? 'with_product'
+                                        : 'without_product';
+                                @endphp
                                 <form action="{{route('sales.update', $edit->id) }}" method="post" enctype="multipart/form-data" id="salesForm">
                                     @csrf
                                     <input type="hidden" name="_method" value="put" />
+                                    @if(isset($errors) && $errors->any())
+                                        <div class="alert alert-danger">{{ $errors->first() }}</div>
+                                    @endif
+                                    <div class="sale-mode">
+                                        <span class="form-label d-block">Invoice</span>
+                                        <label class="sale-mode-option">
+                                            <input type="radio" name="invoice_mode" value="with_product" {{ $invoiceMode === 'with_product' ? 'checked' : '' }}>
+                                            With product
+                                        </label>
+                                        <label class="sale-mode-option">
+                                            <input type="radio" name="invoice_mode" value="without_product" {{ $invoiceMode === 'without_product' ? 'checked' : '' }}>
+                                            Without product
+                                        </label>
+                                    </div>
                                     <div class="row mb-3">
                                         <div class="col-md-6 mt-3">
                                             <label class="form-label" for="customer_id">Customer Name</label>
@@ -87,7 +107,7 @@
                                                 <option value="Completed" {{$edit->status == "Completed" ? 'selected' : ''}}>Completed</option>
                                             </select>
                                         </div>
-                                         <div class="col-md-6 mt-3">
+                                         <div class="col-md-6 mt-3 product-only">
                                             <label class="form-label" for="status">Category</label>
                                             <select name="category_id" class="form-control select2-select" id="category_id">
                                                 <option value="">Select Category</option>
@@ -102,14 +122,14 @@
                                             </select>
                                         </div>
                                       
-                                      <div class="col-md-6 mt-3">
+                                      <div class="col-md-6 mt-3 product-only">
                                   <label class="form-label" for="sub_category_id">Sub Category</label>
                                   <select name="sub_category" class="form-control" id="sub_category">
                                       <option value="">Select a subcategory</option>
                                   </select>
                               </div>
 
-                                        <div class="col-md-6 mt-3">
+                                        <div class="col-md-6 mt-3 product-only">
                                             <label class="form-label" for="warehouse_id">Warehouse</label>
                                             <select name="warehouse_id" class="form-control select2-select" id="warehouse_id" required>
                                                 <option value="">Select Warehouse</option>
@@ -119,7 +139,7 @@
                                             </select>
                                         </div>
 
-                                        <div class="col-md-12 mt-3">
+                                        <div class="col-md-12 mt-3 product-only">
                                             <label class="form-label" for="product_id">Products</label>
                                             <select name="" class="form-control" id="product_id" data-type="product">
                                             <option value="">Select Product</option>
@@ -165,10 +185,14 @@
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    @foreach ($edit->getProducts() as $product)
-                                                        <tr data-id="{{$product['product_id']}}">
-                                                            <td>{{$product['name']}}</td>
-                                                            <td>{{$product['sku']}}</td>
+                                                    @foreach ($saleLines as $product)
+                                                        @php
+                                                            $lineType = ($product['type'] ?? 'product') === 'expense' ? 'expense' : 'product';
+                                                            $rowId = $lineType === 'expense' ? 'expense_'.$product['product_id'] : $product['product_id'];
+                                                        @endphp
+                                                        <tr data-id="{{ $rowId }}" data-type="{{ $lineType }}" data-sku="{{ $product['sku'] }}">
+                                                            <td>{{ $product['name'] }}@if($lineType === 'expense') <small class="text-muted">(Expense)</small>@endif</td>
+                                                            <td>{{ $lineType === 'expense' ? 'Not Available' : $product['sku'] }}</td>
                                                             <td>
                                                                 <input type="number" class="form-control sale-price-input" value="{{$product['unit_price']}}" min="1" step="0.001">
                                                             </td>

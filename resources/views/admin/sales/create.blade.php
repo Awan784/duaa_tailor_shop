@@ -43,6 +43,20 @@
                                 </div>
                                 <form action="{{route('sales.store')}}" method="post" enctype="multipart/form-data" id="salesForm">
                                     @csrf
+                                    @if(isset($errors) && $errors->any())
+                                        <div class="alert alert-danger">{{ $errors->first() }}</div>
+                                    @endif
+                                    <div class="sale-mode">
+                                        <span class="form-label d-block">Invoice</span>
+                                        <label class="sale-mode-option">
+                                            <input type="radio" name="invoice_mode" value="with_product" checked>
+                                            With product
+                                        </label>
+                                        <label class="sale-mode-option">
+                                            <input type="radio" name="invoice_mode" value="without_product">
+                                            Without product
+                                        </label>
+                                    </div>
                                     <div class="row mb-3">
                                         <div class="col-md-6 mt-3">
                                             <label class="form-label" for="customer_id">Customer Name</label>
@@ -88,7 +102,7 @@
                                             </select>
                                         </div>
                                       
-                                       <div class="col-md-6 mt-3">
+                                       <div class="col-md-6 mt-3 product-only">
                                             <label class="form-label" for="status">Category</label>
                                             <select name="category_id" class="form-control select2-select" id="category_id" required>
                                                 <option value="">Select Category</option>
@@ -103,7 +117,7 @@
                                             </select>
                                         </div>
                                       
-                                                                 <div class="col-md-6 mt-3">
+                                                                 <div class="col-md-6 mt-3 product-only">
                                   <label class="form-label" for="sub_category_id">Sub Category</label>
                                   <select name="sub_category" class="form-control select2-select" id="sub_category" required>
                                       <option value="">Select a subcategory</option>
@@ -111,7 +125,7 @@
                               </div>
                                       
                                       
-                                        <div class="col-md-6 mt-3">
+                                        <div class="col-md-6 mt-3 product-only">
                                             <label class="form-label" for="warehouse_id">Warehouse</label>
                                             <select name="warehouse_id" class="form-control select2-select" id="warehouse_id" required>
                                                 <option value="">Select Warehouse</option>
@@ -130,7 +144,7 @@
                                             </select>
                                         </div>
 
-                                        <div class="col-md-12 mt-3">
+                                        <div class="col-md-12 mt-3 product-only">
                                             <label class="form-label" for="product_id">Products</label>
                                             <select name="" class="form-control" id="product_id" data-type="product">
                                             <option value="">Select Product</option>
