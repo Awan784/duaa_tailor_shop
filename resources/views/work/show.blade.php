@@ -260,7 +260,9 @@
                    placeholder="{{ $stage === 'cutter' ? 'Optional price' : 'Enter price' }}">
 
             <label for="images">Upload Photos *</label>
-            <input type="file" name="images[]" id="images" accept="image/*" capture="environment" multiple required>
+            <input type="file" name="images[]" id="images" accept="image/*" multiple required>
+            <p class="muted" id="images_count" style="margin:8px 0 0;">Select more than one photo if you need to.</p>
+            <div class="img-grid" id="images_preview"></div>
 
             <label for="notes">Notes (optional)</label>
             <textarea name="notes" id="notes" rows="3" placeholder="Any note">{{ old('notes') }}</textarea>
@@ -310,7 +312,9 @@
                   onsubmit="return confirm('Return this job to cutter? Cutter price will be reset to 0.');">
                 @csrf
                 <label for="return_images">Return Photos *</label>
-                <input type="file" name="images[]" id="return_images" accept="image/*" capture="environment" multiple required>
+                <input type="file" name="images[]" id="return_images" accept="image/*" multiple required>
+                <p class="muted" id="return_images_count" style="margin:8px 0 0;">Select more than one photo if you need to.</p>
+                <div class="img-grid" id="return_images_preview"></div>
 
                 <label for="return_notes">Return Comment *</label>
                 <textarea name="notes" id="return_notes" rows="3" required placeholder="Why are you returning this job?">{{ old('notes') }}</textarea>
@@ -361,5 +365,43 @@
                 });
             });
         });
+
+        function keepMultiplePhotos(inputId, countId, previewId) {
+            const input = document.getElementById(inputId);
+            const count = document.getElementById(countId);
+            const preview = document.getElementById(previewId);
+            if (!input || !count || !preview) return;
+
+            const selected = new DataTransfer();
+            const seen = new Set();
+
+            input.addEventListener('change', function () {
+                Array.from(input.files || []).forEach(function (file) {
+                    const key = [file.name, file.size, file.lastModified].join(':');
+                    if (seen.has(key)) return;
+                    seen.add(key);
+                    selected.items.add(file);
+                });
+
+                if (input.files.length !== selected.files.length) {
+                    input.files = selected.files;
+                }
+                preview.innerHTML = '';
+                Array.from(selected.files).forEach(function (file) {
+                    const img = document.createElement('img');
+                    img.src = URL.createObjectURL(file);
+                    img.alt = file.name;
+                    preview.appendChild(img);
+                });
+
+                const total = selected.files.length;
+                count.textContent = total
+                    ? (total + (total === 1 ? ' photo selected.' : ' photos selected.') + ' You can add more.')
+                    : 'Select more than one photo if you need to.';
+            });
+        }
+
+        keepMultiplePhotos('images', 'images_count', 'images_preview');
+        keepMultiplePhotos('return_images', 'return_images_count', 'return_images_preview');
     </script>
 @endsection
