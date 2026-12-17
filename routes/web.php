@@ -75,6 +75,7 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('report/stock/print', [StockController::class, 'ReportPrint'])->name('report.stock.print');
         Route::get('report/user-ledger', [UserLedgerReportController::class, 'index'])->name('report.user-ledger');
         Route::get('report/user-ledger/print', [UserLedgerReportController::class, 'print'])->name('report.user-ledger.print');
+        Route::post('report/user-ledger/{id}/pay', [UserLedgerReportController::class, 'pay'])->name('report.user-ledger.pay');
 
         Route::get('assets', [AssetsController::class, 'index'])->name('assets.index');
         Route::get('assets/create', [AssetsController::class, 'create'])->name('assets.create');

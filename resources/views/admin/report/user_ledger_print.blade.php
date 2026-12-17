@@ -46,36 +46,53 @@
                 <span>Period</span>
                 <strong>{{ $rangeLabel }}</strong>
             </div>
+            <div>
+                <span>Paid / Due</span>
+                <strong>{{ number_format($totalPaid, 2) }} / {{ number_format($totalDue, 2) }}</strong>
+            </div>
         </div>
         <table>
             <thead>
                 <tr>
-                    <th style="width:7%;">Sr#</th>
-                    <th style="width:20%;">DC No.</th>
-                    <th style="width:17%;">Job</th>
-                    <th style="width:18%;">Sale Date</th>
-                    <th style="width:18%;">Work Date</th>
-                    <th class="right" style="width:20%;">Price</th>
+                    <th style="width:6%;">Sr#</th>
+                    <th style="width:16%;">DC No.</th>
+                    <th style="width:12%;">Job</th>
+                    <th style="width:14%;">Sale Date</th>
+                    <th style="width:14%;">Work Date</th>
+                    <th class="right" style="width:14%;">Price</th>
+                    <th style="width:14%;">Status</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($entries as $key => $entry)
                     <tr>
                         <td>{{ $key + 1 }}</td>
-                        <td>{{ $entry->sale->bill_no ?? '-' }}</td>
+                        <td>{{ $entry->sale?->bill_no ?? '-' }}</td>
                         <td>{{ ucfirst($entry->stage) }}</td>
                         <td>{{ $entry->sale?->date ? \Carbon\Carbon::parse($entry->sale->date)->format('d M Y') : '-' }}</td>
                         <td>{{ $entry->completed_at?->format('d M Y') ?? '-' }}</td>
                         <td class="right">{{ number_format((float) $entry->price, 2) }}</td>
+                        <td>{{ $entry->isPaid() ? ('Paid '.$entry->paid_at?->format('d M Y')) : 'Unpaid' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="empty">No completed work found for this user in the selected date range.</td></tr>
+                    <tr><td colspan="7" class="empty">No completed work found for this user in the selected date range.</td></tr>
                 @endforelse
             </tbody>
             <tfoot>
                 <tr>
                     <th colspan="5" class="right">Total</th>
                     <th class="right">{{ number_format($totalPrice, 2) }}</th>
+                    <th></th>
+                </tr>
+                <tr>
+                    <th colspan="5" class="right">Paid</th>
+                    <th class="right">{{ number_format($totalPaid, 2) }}</th>
+                    <th></th>
+                </tr>
+                <tr>
+                    <th colspan="5" class="right">Due</th>
+                    <th class="right">{{ number_format($totalDue, 2) }}</th>
+                    <th></th>
                 </tr>
             </tfoot>
         </table>
