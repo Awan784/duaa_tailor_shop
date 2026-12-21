@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cash;
 use App\Models\Ledger;
 use App\Models\SaleWorkLog;
+use App\Models\Stock;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +124,8 @@ class UserLedgerReportController extends Controller
                 ->orderBy('id')
                 ->get();
 
+            $this->attachJobImages($entries);
+
             $totalPrice = (float) $entries->sum('price');
             $totalPaid = (float) $entries->whereNotNull('paid_at')->sum('price');
             $totalDue = $totalPrice - $totalPaid;
@@ -143,5 +146,104 @@ class UserLedgerReportController extends Controller
             'totalDue' => $totalDue,
             'hasReport' => $selectedUser !== null && $rangeLabel !== null,
         ];
+    }
+
+    private function attachJobImages($entries): void
+    {
+        $saleIds = $entries->pluck('sale_id')->filter()->unique()->values();
+        if ($saleIds->isEmpty()) {
+            return;
+        }
+
+        $workLogsBySale = SaleWorkLog::with('user')
+            ->whereIn('sale_id', $saleIds)
+            ->whereIn('status', ['completed', 'returned'])
+            ->orderBy('id')
+            ->get()
+            ->groupBy('sale_id');
+
+        $productIds = [];
+        foreach ($entries as $entry) {
+            $products = json_decode($entry->sale?->products ?? '[]', true) ?: [];
+            foreach ($products as $product) {
+                if (!empty($product['product_id'])) {
+                    $productIds[] = (int) $product['product_id'];
+                }
+            }
+        }
+
+        $stocks = Stock::whereIn('id', array_unique($productIds))->get()->keyBy('id');
+
+        foreach ($entries as $entry) {
+            $entry->imageGroups = $this->buildImageGroups($entry->sale, $stocks, $workLogsBySale->get($entry->sale_id, collect()));
+        }
+    }
+
+    private function buildImageGroups($sale, $stocks, $workLogs): array
+    {
+        $groups = [];
+
+        $stockItems = [];
+        $products = json_decode($sale?->products ?? '[]', true) ?: [];
+        foreach ($products as $product) {
+            $stock = $stocks->get((int) ($product['product_id'] ?? 0));
+            if (!$stock) {
+                continue;
+            }
+            foreach ($this->decodeImages($stock->images) as $image) {
+                $stockItems[] = [
+                    'src' => $this->imageUrl($image),
+                    'caption' => trim(($stock->name ?? 'Stock').(!empty($product['sku']) ? ' · '.$product['sku'] : '')),
+                ];
+            }
+        }
+        $groups[] = ['label' => 'Stock', 'items' => $stockItems];
+
+        $invoiceItems = [];
+        foreach ($this->decodeImages($sale?->images) as $image) {
+            $invoiceItems[] = [
+                'src' => $this->imageUrl($image),
+                'caption' => 'Invoice',
+            ];
+        }
+        $groups[] = ['label' => 'Invoice', 'items' => $invoiceItems];
+
+        foreach ($workLogs as $log) {
+            $items = [];
+            foreach ($log->images_list as $image) {
+                $items[] = [
+                    'src' => $this->imageUrl($image),
+                    'caption' => ucfirst((string) $log->stage),
+                ];
+            }
+            $status = $log->status === 'returned' ? ' returned' : '';
+            $groups[] = [
+                'label' => ucfirst((string) $log->stage).$status.' — '.($log->user->name ?? 'Worker'),
+                'items' => $items,
+            ];
+        }
+
+        return $groups;
+    }
+
+    private function decodeImages($value): array
+    {
+        if (empty($value)) {
+            return [];
+        }
+        if (is_array($value)) {
+            return array_values(array_filter($value));
+        }
+        $decoded = json_decode($value, true);
+        return is_array($decoded) ? array_values(array_filter($decoded)) : [];
+    }
+
+    private function imageUrl(string $path): string
+    {
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        return asset(ltrim($path, '/'));
     }
 }

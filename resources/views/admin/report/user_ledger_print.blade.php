@@ -59,8 +59,8 @@
                     <th style="width:12%;">Job</th>
                     <th style="width:14%;">Sale Date</th>
                     <th style="width:14%;">Work Date</th>
-                    <th class="right" style="width:14%;">Price</th>
-                    <th style="width:14%;">Status</th>
+                    <th class="right" style="width:12%;">Price</th>
+                    <th style="width:12%;">Status</th>
                 </tr>
             </thead>
             <tbody>
@@ -74,6 +74,24 @@
                         <td class="right">{{ number_format((float) $entry->price, 2) }}</td>
                         <td>{{ $entry->isPaid() ? ('Paid '.$entry->paid_at?->format('d M Y')) : 'Unpaid' }}</td>
                     </tr>
+                    @if (!empty($entry->imageGroups))
+                        <tr>
+                            <td colspan="7">
+                                @foreach ($entry->imageGroups as $group)
+                                    <div style="margin-bottom:8px;">
+                                        <strong>{{ $group['label'] }}:</strong>
+                                        @if (count($group['items']))
+                                            @foreach ($group['items'] as $image)
+                                                <img src="{{ $image['src'] }}" alt="" style="width:56px;height:56px;object-fit:cover;border:1px solid #ccc;margin:4px 4px 0 0;">
+                                            @endforeach
+                                        @else
+                                            <span>No photos</span>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endif
                 @empty
                     <tr><td colspan="7" class="empty">No completed work found for this user in the selected date range.</td></tr>
                 @endforelse
