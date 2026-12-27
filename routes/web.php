@@ -17,6 +17,7 @@ use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\UserLedgerReportController;
+use App\Http\Controllers\ProfitLossReportController;
 
 Route::get('/', function () {
     return redirect('/login');
@@ -76,6 +77,8 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('report/user-ledger', [UserLedgerReportController::class, 'index'])->name('report.user-ledger');
         Route::get('report/user-ledger/print', [UserLedgerReportController::class, 'print'])->name('report.user-ledger.print');
         Route::post('report/user-ledger/{id}/pay', [UserLedgerReportController::class, 'pay'])->name('report.user-ledger.pay');
+        Route::get('report/profit-loss', [ProfitLossReportController::class, 'index'])->name('report.profit-loss');
+        Route::get('report/profit-loss/print', [ProfitLossReportController::class, 'print'])->name('report.profit-loss.print');
 
         Route::get('assets', [AssetsController::class, 'index'])->name('assets.index');
         Route::get('assets/create', [AssetsController::class, 'create'])->name('assets.create');

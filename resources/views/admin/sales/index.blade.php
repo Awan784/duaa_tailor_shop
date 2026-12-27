@@ -13,7 +13,13 @@
                                 <li class="breadcrumb-item active">Sales</li>
                             </ol>
                         </div>
-                        <a href="{{ route('sales.create') }}" class="btn_1">+ New Sale</a>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="sale-convert-btn" id="ksaConvertBtn" title="Convert to KSA Riyal">
+                                <i class="fas fa-exchange-alt"></i>
+                                <span>KSA</span>
+                            </button>
+                            <a href="{{ route('sales.create') }}" class="btn_1">+ New Sale</a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -37,7 +43,7 @@
                         <div>
                             <span>Total Sales</span>
                             <h4>{{ number_format($stats['total'] ?? 0) }}</h4>
-                            <small>{{ number_format($stats['netTotal'] ?? 0, 2) }} net total</small>
+                            <small id="salesNetTotalKpi" data-amount="{{ (float) ($stats['netTotal'] ?? 0) }}">{{ number_format($stats['netTotal'] ?? 0, 2) }} net total</small>
                         </div>
                         <i class="fas fa-receipt"></i>
                     </div>
@@ -134,7 +140,12 @@
                                     <th>Date</th>
                                     <th>Status</th>
                                     <th>Work Stage</th>
-                                    <th>Net Total</th>
+                                    <th>
+                                        Net Total
+                                        <button type="button" class="sale-convert-th" id="ksaConvertThBtn" title="Convert to KSA Riyal" onclick="event.preventDefault(); event.stopPropagation();">
+                                            <i class="fas fa-exchange-alt"></i>
+                                        </button>
+                                    </th>
                                     <th>Created By</th>
                                     <th>Actions</th>
                                 </tr>
@@ -168,14 +179,14 @@
                                             ?? ($data->created_by ? ('User #'.$data->created_by) : '-');
                                     @endphp
                                     <tr>
-                                        <td class="text-muted">{{ $key + 1 }}</td>
-                                        <td>
+                                        <td class="text-muted" data-order="{{ $data->id }}">{{ $key + 1 }}</td>
+                                        <td data-order="{{ $data->id }}">
                                             <div class="sale-bill">{{ $data->bill_no }}</div>
                                         </td>
                                         <td>
                                             <div class="sale-customer">{{ $data->customer ? $data->customer->name : '-' }}</div>
                                         </td>
-                                        <td>{{ $data->date ? date('d M Y', strtotime($data->date)) : '-' }}</td>
+                                        <td data-order="{{ $data->id }}">{{ $data->date ? date('d M Y', strtotime($data->date)) : '-' }}</td>
                                         <td>
                                             @auth
                                                 @if(auth()->user()->user_type == 1)
@@ -253,8 +264,8 @@
                                                 @endif
                                             </div>
                                         </td>
-                                        <td>
-                                            <strong class="sale-amount">{{ number_format((float) $data->net_total, 2) }}</strong>
+                                        <td data-order="{{ $data->invoiceTotal() }}">
+                                            <strong class="sale-amount" data-amount="{{ $data->invoiceTotal() }}">{{ number_format($data->invoiceTotal(), 2) }}</strong>
                                         </td>
                                         <td>
                                             <span class="sale-created">{{ $createdName }}</span>
@@ -336,6 +347,33 @@
                         @method('DELETE')
                         <button type="submit" class="btn btn-danger">Delete</button>
                     </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- KSA converter popup: view-only, not saved -->
+    <div class="modal fade" id="ksaConvertModal" tabindex="-1" aria-labelledby="ksaConvertModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content sale-convert-modal">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="ksaConvertModalLabel">KSA Riyal Converter</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small mb-3">Enter today’s KSA rate. This only changes the amounts on this screen. Nothing is saved.</p>
+                    <label class="form-label" for="ksaRateInput">1 SAR equals</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" id="ksaRateInput" min="0.0001" step="0.0001" placeholder="e.g. 74.50">
+                        <span class="input-group-text">current price</span>
+                    </div>
+                    <div class="form-text">Example: if 1 SAR = 74.50, a net total of 745.00 becomes 10.00 SAR.</div>
+                    <div class="alert alert-danger d-none mt-3 mb-0" id="ksaRateError">Enter a valid KSA rate greater than 0.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" id="ksaShowOriginalBtn">Show original</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="ksaApplyRateBtn">Convert</button>
                 </div>
             </div>
         </div>
@@ -564,6 +602,45 @@
             font-size: 14px;
             color: #2c2a26;
         }
+        .sale-amount.is-ksa {
+            color: #0f5248;
+        }
+        .sale-convert-btn,
+        .sale-convert-th {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border: 1px solid rgba(255,255,255,.35);
+            background: rgba(255,255,255,.08);
+            color: #fff;
+            border-radius: 10px;
+            min-width: 42px;
+            height: 42px;
+            padding: 0 12px;
+            font-weight: 700;
+        }
+        .sale-convert-th {
+            min-width: 24px;
+            height: 24px;
+            padding: 0;
+            margin-left: 6px;
+            border-color: #d8d3c8;
+            background: #fff;
+            color: #2c2a26;
+            vertical-align: middle;
+        }
+        .sale-convert-btn.is-active,
+        .sale-convert-th.is-active {
+            background: #c2a15a;
+            border-color: #c2a15a;
+            color: #1f1d1a;
+        }
+        .sale-convert-modal .modal-header {
+            background: #2c2a26;
+            color: #fff;
+        }
+        .sale-convert-modal .btn-close { filter: invert(1); }
         .sale-created {
             color: #6f6a63;
             font-size: 12px;
@@ -864,12 +941,108 @@
                 });
             });
 
-            ['workTimelineModal', 'assignWorkerModal', 'returnWorkModal', 'stockImagesPreviewModal'].forEach(function (modalId) {
+            ['workTimelineModal', 'assignWorkerModal', 'returnWorkModal', 'stockImagesPreviewModal', 'ksaConvertModal'].forEach(function (modalId) {
                 const modal = document.getElementById(modalId);
                 if (modal && modal.parentElement !== document.body) {
                     document.body.appendChild(modal);
                 }
             });
+
+            if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable('.sale-table')) {
+                jQuery('.sale-table').DataTable().order([[0, 'desc']]).draw();
+            }
+
+            (function initKsaConverter() {
+                const modalEl = document.getElementById('ksaConvertModal');
+                if (!modalEl || typeof bootstrap === 'undefined') return;
+
+                const modal = new bootstrap.Modal(modalEl);
+                const rateInput = document.getElementById('ksaRateInput');
+                const errorEl = document.getElementById('ksaRateError');
+                const convertButtons = [
+                    document.getElementById('ksaConvertBtn'),
+                    document.getElementById('ksaConvertThBtn'),
+                ].filter(Boolean);
+                let activeRate = null;
+
+                function formatAmount(value) {
+                    return Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                }
+
+                function eachAmountNode(callback) {
+                    document.querySelectorAll('.sale-amount[data-amount]').forEach(callback);
+                    const kpi = document.getElementById('salesNetTotalKpi');
+                    if (kpi) callback(kpi);
+                }
+
+                function setConverted(rate) {
+                    activeRate = rate;
+                    eachAmountNode(function (node) {
+                        const original = parseFloat(node.getAttribute('data-amount') || '0');
+                        const converted = original / rate;
+                        if (node.id === 'salesNetTotalKpi') {
+                            node.textContent = formatAmount(converted) + ' SAR net total';
+                        } else {
+                            node.textContent = formatAmount(converted) + ' SAR';
+                            node.classList.add('is-ksa');
+                        }
+                    });
+                    convertButtons.forEach(function (btn) { btn.classList.add('is-active'); });
+                }
+
+                function setOriginal() {
+                    activeRate = null;
+                    eachAmountNode(function (node) {
+                        const original = parseFloat(node.getAttribute('data-amount') || '0');
+                        if (node.id === 'salesNetTotalKpi') {
+                            node.textContent = formatAmount(original) + ' net total';
+                        } else {
+                            node.textContent = formatAmount(original);
+                            node.classList.remove('is-ksa');
+                        }
+                    });
+                    convertButtons.forEach(function (btn) { btn.classList.remove('is-active'); });
+                }
+
+                function openConverter(event) {
+                    if (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        event.stopImmediatePropagation();
+                    }
+                    errorEl.classList.add('d-none');
+                    if (activeRate) rateInput.value = activeRate;
+                    modal.show();
+                    setTimeout(function () { rateInput.focus(); }, 200);
+                }
+
+                document.addEventListener('click', function (event) {
+                    const btn = event.target instanceof Element ? event.target.closest('#ksaConvertBtn, #ksaConvertThBtn, .sale-convert-th') : null;
+                    if (!btn) return;
+                    openConverter(event);
+                }, true);
+
+                document.addEventListener('mousedown', function (event) {
+                    const btn = event.target instanceof Element ? event.target.closest('#ksaConvertThBtn, .sale-convert-th') : null;
+                    if (!btn) return;
+                    event.stopPropagation();
+                }, true);
+
+                document.getElementById('ksaApplyRateBtn').addEventListener('click', function () {
+                    const rate = parseFloat(rateInput.value);
+                    if (!rate || rate <= 0) {
+                        errorEl.classList.remove('d-none');
+                        return;
+                    }
+                    setConverted(rate);
+                    modal.hide();
+                });
+
+                document.getElementById('ksaShowOriginalBtn').addEventListener('click', function () {
+                    setOriginal();
+                    modal.hide();
+                });
+            })();
 
             const timelineModalEl = document.getElementById('workTimelineModal');
             const timelineModal = timelineModalEl ? new bootstrap.Modal(timelineModalEl) : null;

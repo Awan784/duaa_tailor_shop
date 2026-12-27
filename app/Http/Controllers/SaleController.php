@@ -34,7 +34,7 @@ class SaleController extends Controller
         $sku = trim((string) $request->query('sku', ''));
 
         $totalData = Sale::query()
-            ->with(['workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker'])
+            ->with(['workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker', 'workLogs'])
             ->when($filters['from_date'] ?? null, function ($q, $fromDate) {
                 $q->whereDate('date', '>=', $fromDate);
             })
@@ -60,7 +60,8 @@ class SaleController extends Controller
                     }
                 });
             })
-            ->orderBy('id', 'desc')
+            ->orderByDesc('id')
+            ->orderByDesc('created_at')
             ->get();
 
         // Manually load users if relationship doesn't work
@@ -87,7 +88,7 @@ class SaleController extends Controller
             'total' => $totalData->count(),
             'inProcessing' => $totalData->where('status', 'Inprocessing')->count(),
             'completed' => $totalData->where('status', 'Completed')->count(),
-            'netTotal' => (float) $totalData->sum(fn ($s) => (float) $s->net_total),
+            'netTotal' => (float) $totalData->sum(fn ($s) => $s->invoiceTotal()),
             'workCutting' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'cutter')->count(),
             'workStitching' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'stitcher')->count(),
             'workChecking' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'checker')->count(),

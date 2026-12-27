@@ -44,6 +44,18 @@ class Sale extends Model
     {
         return $this->ledger->sum('amount');
     }
+
+    public function stitchingCost(): float
+    {
+        return (float) ($this->workLogs ?? collect())
+            ->where('status', 'completed')
+            ->sum('price');
+    }
+
+    public function invoiceTotal(): float
+    {
+        return (float) $this->net_total + $this->stitchingCost();
+    }
     public function getProducts()
     {
         $products = json_decode($this->products, true);

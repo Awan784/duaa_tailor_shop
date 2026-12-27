@@ -2,10 +2,8 @@
     $customer = $sale->customer;
     $products = $sale->getProducts() ?? [];
     $cashReceived = (float) $sale->ledgerAmount();
-    $stitchingCost = (float) ($sale->workLogs ?? collect())
-        ->where('status', 'completed')
-        ->sum('price');
-    $invoiceTotal = (float) $sale->net_total + $stitchingCost;
+    $stitchingCost = $sale->stitchingCost();
+    $invoiceTotal = $sale->invoiceTotal();
     $balanceDue = max(0, $invoiceTotal - $cashReceived);
     $orderDate = $sale->created_at ? $sale->created_at->format('d-m-Y') : '-';
     $deliveryDate = $sale->date ? \Carbon\Carbon::parse($sale->date)->format('d-m-Y') : '-';
