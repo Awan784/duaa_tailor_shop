@@ -44,7 +44,7 @@ class ProfitLossReportController extends Controller
         $hasReport = $fromDate !== '' && $toDate !== '';
 
         if ($hasReport) {
-            $sales = Sale::with(['customer', 'workLogs'])
+            $sales = Sale::with(['customer', 'workLogs', 'ledger'])
                 ->whereDate('date', '>=', $fromDate)
                 ->whereDate('date', '<=', $toDate)
                 ->orderByDesc('id')
@@ -60,6 +60,8 @@ class ProfitLossReportController extends Controller
                 $totals['checker'] += $row['checker'];
                 $totals['stitching'] += $row['stitching'];
                 $totals['invoice_total'] += $row['invoice_total'];
+                $totals['converted_total'] += (float) ($row['converted_total'] ?? 0);
+                $totals['cash_received'] += $row['cash_received'];
                 $totals['profit'] += $row['profit'];
             }
 
@@ -106,7 +108,10 @@ class ProfitLossReportController extends Controller
         $stitching = $cutter + $stitcher + $checker;
         $salePrice = (float) $sale->net_total;
         $invoiceTotal = $salePrice + $stitching;
-        $profit = $invoiceTotal - $stockCost - $stitching;
+        $convertedTotal = $sale->convertedInvoiceTotal();
+        $cashReceived = (float) $sale->ledgerAmount();
+        $profitBase = $convertedTotal !== null ? $convertedTotal : $invoiceTotal;
+        $profit = $cashReceived - $profitBase;
 
         return [
             'id' => $sale->id,
@@ -125,6 +130,9 @@ class ProfitLossReportController extends Controller
             'checker' => $checker,
             'stitching' => $stitching,
             'invoice_total' => $invoiceTotal,
+            'converted_total' => $convertedTotal,
+            'ksa_rate' => $sale->ksa_rate,
+            'cash_received' => $cashReceived,
             'profit' => $profit,
         ];
     }
@@ -173,6 +181,8 @@ class ProfitLossReportController extends Controller
             'checker' => 0.0,
             'stitching' => 0.0,
             'invoice_total' => 0.0,
+            'converted_total' => 0.0,
+            'cash_received' => 0.0,
             'profit' => 0.0,
         ];
     }

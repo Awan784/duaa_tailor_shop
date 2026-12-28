@@ -34,7 +34,7 @@ class SaleController extends Controller
         $sku = trim((string) $request->query('sku', ''));
 
         $totalData = Sale::query()
-            ->with(['workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker', 'workLogs'])
+            ->with(['workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker', 'workLogs', 'ledger'])
             ->when($filters['from_date'] ?? null, function ($q, $fromDate) {
                 $q->whereDate('date', '>=', $fromDate);
             })
@@ -536,22 +536,47 @@ class SaleController extends Controller
             'data' => $sale,
         ]);
     }
+    public function convertPrice(Request $request, $id)
+    {
+        abort_unless((int) auth()->user()->user_type === User::TYPE_ADMIN, 403);
+
+        $sale = Sale::with('workLogs')->findOrFail($id);
+        $validated = $request->validate([
+            'ksa_rate' => ['required', 'numeric', 'min:0.0001'],
+        ]);
+
+        $rate = (float) $validated['ksa_rate'];
+        $sale->update([
+            'ksa_rate' => $rate,
+            'converted_total' => round($sale->invoiceTotal() / $rate, 2),
+        ]);
+
+        return redirect()->route('sales.index')->with('success', 'Converted price saved for '.$sale->bill_no.'.');
+    }
+
     public function SaleStatusChange(Request $request)
     {
-        $sale = Sale::find($request->saleId);
+        $sale = Sale::with('workLogs')->find($request->saleId);
         if ($sale) {
             $sale->update([
                 "status" => $request->status ?? "Completed",
             ]);
             // Only create ledger entry if status is being changed to Completed and cash_received is provided
             if ($request->status == 'Completed' && isset($request->cash_received) && $request->cash_received > 0) {
+                $converted = $sale->convertedInvoiceTotal();
                 Ledger::create([
                     "sale_id" => $sale->id,
                     "customer_id" => $sale->customer_id,
-                    "total_price" => $sale->net_total,
+                    "total_price" => $converted ?? $sale->invoiceTotal(),
                     "amount" => $request->cash_received,
                     "transaction_type" => "debit",
-                    "detail" => "sale order",
+                    "detail" => $converted !== null ? "sale order SAR" : "sale order",
+                ]);
+            }
+
+            if ($request->status == 'Completed' && $sale->hasKsaConversion()) {
+                $sale->update([
+                    'converted_total' => $sale->convertedInvoiceTotal(),
                 ]);
             }
         }

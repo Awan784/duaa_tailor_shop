@@ -96,6 +96,8 @@
                                         <th class="text-end">Stitcher</th>
                                         <th class="text-end">Checker</th>
                                         <th class="text-end">Invoice Total</th>
+                                        <th class="text-end">Converted Price</th>
+                                        <th class="text-end">Cash Received</th>
                                         <th class="text-end">Profit</th>
                                         <th></th>
                                     </tr>
@@ -115,6 +117,14 @@
                                             <td class="text-end">{{ number_format($row['stitcher'], 2) }}</td>
                                             <td class="text-end">{{ number_format($row['checker'], 2) }}</td>
                                             <td class="text-end">{{ number_format($row['invoice_total'], 2) }}</td>
+                                            <td class="text-end">
+                                                @if ($row['converted_total'] !== null)
+                                                    {{ number_format($row['converted_total'], 2) }} SAR
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-end">{{ number_format($row['cash_received'], 2) }}</td>
                                             <td class="text-end {{ $row['profit'] >= 0 ? 'text-success' : 'text-danger' }}">
                                                 <strong>{{ number_format($row['profit'], 2) }}</strong>
                                             </td>
@@ -126,7 +136,7 @@
                                             </td>
                                         </tr>
                                         <tr class="collapse" id="plDetail{{ $row['id'] }}">
-                                            <td colspan="11" class="bg-light">
+                                            <td colspan="13" class="bg-light">
                                                 <div class="small text-muted mb-2">
                                                     Subtotal {{ number_format($row['sub_total'], 2) }}
                                                     · Labour {{ number_format($row['labour_cost'], 2) }}
@@ -165,7 +175,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="11" class="text-center text-muted py-4">No sale invoices found in this date range.</td>
+                                            <td colspan="13" class="text-center text-muted py-4">No sale invoices found in this date range.</td>
                                         </tr>
                                     @endforelse
                                 </tbody>
@@ -179,6 +189,8 @@
                                             <th class="text-end">{{ number_format($totals['stitcher'], 2) }}</th>
                                             <th class="text-end">{{ number_format($totals['checker'], 2) }}</th>
                                             <th class="text-end">{{ number_format($totals['invoice_total'], 2) }}</th>
+                                            <th class="text-end">{{ number_format($totals['converted_total'], 2) }} SAR</th>
+                                            <th class="text-end">{{ number_format($totals['cash_received'], 2) }}</th>
                                             <th class="text-end {{ $totals['profit'] >= 0 ? 'text-success' : 'text-danger' }}">
                                                 {{ number_format($totals['profit'], 2) }}
                                             </th>
@@ -189,8 +201,8 @@
                             </table>
                         </div>
                         <p class="text-muted small mb-0 mt-2">
-                            Profit = Invoice Total − Stock Cost − Cutter − Stitcher − Checker.
-                            Invoice Total = Sale Price + stitching charges.
+                            Profit = Cash Received − Total.
+                            If the invoice is converted, Total is the converted SAR price.
                         </p>
                     </div>
                 </div>

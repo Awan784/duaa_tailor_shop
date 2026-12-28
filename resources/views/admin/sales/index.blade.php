@@ -163,7 +163,7 @@
                                             'cutter_returned', 'stitcher_returned', 'checker_returned' => 'sale-tag-returned',
                                             default => 'sale-tag-muted',
                                         };
-                                        $stageLabel = $wo?->stageLabel() ?? 'Not Assigned';
+                                        $stageLabel = $wo?->stageLabelWithWorker() ?? 'Not Assigned';
                                         $isReturned = in_array($stage, ['cutter_returned', 'stitcher_returned', 'checker_returned'], true);
                                         $canAssignCutter = !$wo || in_array($stage, ['pending_assign', 'cutter'], true) || $isReturned;
                                         $canAssignStitcher = $wo && (in_array($stage, ['cutter', 'stitcher'], true) || $isReturned);
@@ -193,7 +193,11 @@
                                                     <select name="status"
                                                             class="form-select form-select-sm statusSelect sale-status-select"
                                                             data-sale-id="{{ $data->id }}"
-                                                            data-current-status="{{ $data->status }}">
+                                                            data-current-status="{{ $data->status }}"
+                                                            data-bill-no="{{ $data->bill_no }}"
+                                                            data-invoice-total="{{ $data->invoiceTotal() }}"
+                                                            data-converted-total="{{ $data->convertedInvoiceTotal() ?? '' }}"
+                                                            data-ksa-rate="{{ $data->ksa_rate ?? '' }}">
                                                         <option value="Inprocessing" {{ $data->status == 'Inprocessing' ? 'selected' : '' }}>Inprocessing</option>
                                                         <option value="Completed" {{ $data->status == 'Completed' ? 'selected' : '' }}>Completed</option>
                                                     </select>
@@ -265,7 +269,24 @@
                                             </div>
                                         </td>
                                         <td data-order="{{ $data->invoiceTotal() }}">
-                                            <strong class="sale-amount" data-amount="{{ $data->invoiceTotal() }}">{{ number_format($data->invoiceTotal(), 2) }}</strong>
+                                            <div class="sale-amount-wrap">
+                                                <strong class="sale-amount" data-amount="{{ $data->invoiceTotal() }}">{{ number_format($data->invoiceTotal(), 2) }}</strong>
+                                                @if(auth()->user()->user_type == 1)
+                                                    <button type="button"
+                                                            class="sale-row-convert-btn"
+                                                            title="Convert and save KSA price"
+                                                            data-sale-id="{{ $data->id }}"
+                                                            data-bill-no="{{ $data->bill_no }}"
+                                                            data-invoice-total="{{ $data->invoiceTotal() }}"
+                                                            data-ksa-rate="{{ $data->ksa_rate ?? '' }}"
+                                                            data-converted-total="{{ $data->convertedInvoiceTotal() ?? '' }}">
+                                                        <i class="fas fa-exchange-alt"></i>
+                                                    </button>
+                                                @endif
+                                            </div>
+                                            @if($data->convertedInvoiceTotal() !== null)
+                                                <div class="sale-converted-price">{{ number_format($data->convertedInvoiceTotal(), 2) }} SAR</div>
+                                            @endif
                                         </td>
                                         <td>
                                             <span class="sale-created">{{ $createdName }}</span>
@@ -379,12 +400,47 @@
         </div>
     </div>
 
+    <!-- Per-sale KSA converter: saved in backend -->
+    <div class="modal fade" id="saleConvertModal" tabindex="-1" aria-labelledby="saleConvertModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content sale-convert-modal">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="saleConvertModalLabel">Convert Sale Price</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form method="POST" id="saleConvertForm">
+                    @csrf
+                    <div class="modal-body">
+                        <p class="mb-2"><strong id="saleConvertBill">Invoice</strong></p>
+                        <div class="mb-3">
+                            <label class="form-label">Net Total</label>
+                            <input type="text" class="form-control" id="saleConvertOriginal" readonly>
+                        </div>
+                        <label class="form-label" for="saleConvertRate">1 SAR equals</label>
+                        <div class="input-group mb-2">
+                            <input type="number" class="form-control" id="saleConvertRate" name="ksa_rate" min="0.0001" step="0.0001" required placeholder="e.g. 74.50">
+                            <span class="input-group-text">current price</span>
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label">Converted Price</label>
+                            <input type="text" class="form-control" id="saleConvertResult" readonly>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Convert & Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- Payment Modal for Completed Status -->
     <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="paymentModalLabel">Add Payment</h5>
+                    <h5 class="modal-title" id="paymentModalLabel">Complete Invoice</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form id="paymentForm" action="{{ route('sale.status.change') }}" method="POST">
@@ -393,7 +449,19 @@
                     <input type="hidden" name="status" value="Completed">
                     <div class="modal-body">
                         <div class="mb-3">
-                            <label for="cash_received" class="form-label">Cash Received</label>
+                            <label class="form-label">Invoice</label>
+                            <input type="text" class="form-control" id="paymentBillNo" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Net Total</label>
+                            <input type="text" class="form-control" id="paymentOriginalTotal" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Converted Price</label>
+                            <input type="text" class="form-control" id="paymentConvertedTotal" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cash_received" class="form-label" id="cashReceivedLabel">Cash Received</label>
                             <input type="number" class="form-control" id="cash_received" name="cash_received" value="0" step="0.01" min="0">
                         </div>
                         <div class="mb-3">
@@ -601,6 +669,29 @@
         .sale-amount {
             font-size: 14px;
             color: #2c2a26;
+        }
+        .sale-amount-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .sale-row-convert-btn {
+            width: 28px;
+            height: 28px;
+            border: 1px solid #d8d3c8;
+            border-radius: 8px;
+            background: #fff;
+            color: #2c2a26;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .sale-converted-price {
+            margin-top: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #0f5248;
         }
         .sale-amount.is-ksa {
             color: #0f5248;
@@ -941,7 +1032,7 @@
                 });
             });
 
-            ['workTimelineModal', 'assignWorkerModal', 'returnWorkModal', 'stockImagesPreviewModal', 'ksaConvertModal'].forEach(function (modalId) {
+            ['workTimelineModal', 'assignWorkerModal', 'returnWorkModal', 'stockImagesPreviewModal', 'ksaConvertModal', 'saleConvertModal', 'paymentModal'].forEach(function (modalId) {
                 const modal = document.getElementById(modalId);
                 if (modal && modal.parentElement !== document.body) {
                     document.body.appendChild(modal);
@@ -1235,6 +1326,34 @@
                     });
             });
 
+            const saleConvertModalEl = document.getElementById('saleConvertModal');
+            const saleConvertModal = saleConvertModalEl ? new bootstrap.Modal(saleConvertModalEl) : null;
+            const saleConvertForm = document.getElementById('saleConvertForm');
+            const saleConvertRate = document.getElementById('saleConvertRate');
+            const saleConvertResult = document.getElementById('saleConvertResult');
+
+            function updateSaleConvertPreview() {
+                const original = parseFloat(document.getElementById('saleConvertOriginal').dataset.amount || '0');
+                const rate = parseFloat(saleConvertRate.value);
+                saleConvertResult.value = rate > 0 ? ((original / rate).toFixed(2) + ' SAR') : '';
+            }
+
+            document.addEventListener('click', function (event) {
+                const btn = event.target instanceof Element ? event.target.closest('.sale-row-convert-btn') : null;
+                if (!btn || !saleConvertModal) return;
+                document.getElementById('saleConvertBill').textContent = btn.dataset.billNo || 'Invoice';
+                document.getElementById('saleConvertOriginal').value = Number(btn.dataset.invoiceTotal || 0).toFixed(2);
+                document.getElementById('saleConvertOriginal').dataset.amount = btn.dataset.invoiceTotal || '0';
+                saleConvertRate.value = btn.dataset.ksaRate || '';
+                saleConvertForm.action = '{{ url('/sales') }}/' + btn.dataset.saleId + '/convert-price';
+                updateSaleConvertPreview();
+                saleConvertModal.show();
+            });
+
+            if (saleConvertRate) {
+                saleConvertRate.addEventListener('input', updateSaleConvertPreview);
+            }
+
             const statusSelects = document.querySelectorAll('.statusSelect');
             statusSelects.forEach(select => {
                 select.addEventListener('change', function() {
@@ -1243,7 +1362,20 @@
                     const newStatus = this.value;
 
                     if (newStatus === 'Completed' && currentStatus !== 'Completed') {
+                        const invoiceTotal = parseFloat(this.getAttribute('data-invoice-total') || '0');
+                        const convertedTotal = this.getAttribute('data-converted-total');
                         document.getElementById('paymentSaleId').value = saleId;
+                        document.getElementById('paymentBillNo').value = this.getAttribute('data-bill-no') || '';
+                        document.getElementById('paymentOriginalTotal').value = invoiceTotal.toFixed(2);
+                        if (convertedTotal) {
+                            document.getElementById('paymentConvertedTotal').value = Number(convertedTotal).toFixed(2) + ' SAR';
+                            document.getElementById('cashReceivedLabel').textContent = 'Cash Received (SAR)';
+                            document.getElementById('cash_received').value = Number(convertedTotal).toFixed(2);
+                        } else {
+                            document.getElementById('paymentConvertedTotal').value = 'Not converted';
+                            document.getElementById('cashReceivedLabel').textContent = 'Cash Received';
+                            document.getElementById('cash_received').value = invoiceTotal.toFixed(2);
+                        }
                         const paymentModal = new bootstrap.Modal(document.getElementById('paymentModal'));
                         paymentModal.show();
 

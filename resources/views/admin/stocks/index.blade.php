@@ -87,6 +87,16 @@
                             </select>
                         </div>
                         <div class="col-md-2">
+                            <label class="form-label" for="from_date">From date</label>
+                            <input type="date" name="from_date" id="from_date" class="form-control"
+                                   value="{{ $fromDate ?? '' }}">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="to_date">To date</label>
+                            <input type="date" name="to_date" id="to_date" class="form-control"
+                                   value="{{ $toDate ?? '' }}">
+                        </div>
+                        <div class="col-md-2">
                             <label class="form-label" for="search">Search</label>
                             <input type="text" name="search" id="search" class="form-control"
                                    value="{{ $search ?? '' }}" placeholder="Name or SKU">
@@ -141,6 +151,18 @@
                                     <div class="QA_section">
                                         <div class="white_box_tittle list_header">
                                             <h4>Stocks ({{ $totalData->count() }})</h4>
+                                            @if(!empty($fromDate) || !empty($toDate))
+                                                <small class="text-muted d-block">
+                                                    Showing stock entered or refilled
+                                                    @if(!empty($fromDate) && !empty($toDate))
+                                                        from {{ date('d M Y', strtotime($fromDate)) }} to {{ date('d M Y', strtotime($toDate)) }}
+                                                    @elseif(!empty($fromDate))
+                                                        from {{ date('d M Y', strtotime($fromDate)) }}
+                                                    @else
+                                                        up to {{ date('d M Y', strtotime($toDate)) }}
+                                                    @endif
+                                                </small>
+                                            @endif
                                             <div class="box_right d-flex lms_block">
                                                 <div class="add_button ms-2">
                                                     <a href="{{ route('stocks.create') }}" class="btn_1">Add New</a>
@@ -155,6 +177,7 @@
                                                         <th scope="col">Sr#</th>
                                                         <th scope="col">Image</th>
                                                         <th scope="col">Sku</th>
+                                                        <th scope="col">Entered Date</th>
                                                         <th scope="col">Product Name</th>
                                                         <th scope="col">Category</th>
                                                         <th scope="col">Subcategory</th>
@@ -187,6 +210,7 @@
                                                                 @endif
                                                             </td>
                                                             <td>{{ $data->sku }}</td>
+                                                            <td>{{ $data->date ? date('d M Y', strtotime($data->date)) : ($data->created_at ? $data->created_at->format('d M Y') : '-') }}</td>
                                                             <td>{{ $data->name }}</td>
                                                             <td>{{ $data->category ? $data->category->name : '-' }}</td>
                                                             <td>
@@ -270,7 +294,7 @@
                                                         </tr>
                                                     @empty
                                                         <tr>
-                                                            <td colspan="11" class="text-center">No stocks found for selected filters.</td>
+                                                            <td colspan="12" class="text-center">No stocks found for selected filters.</td>
                                                         </tr>
                                                     @endforelse
                                                 </tbody>

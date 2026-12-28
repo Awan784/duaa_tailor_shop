@@ -82,8 +82,8 @@
         <div class="note">
             <strong>How to read this sheet</strong><br>
             1. <strong>Customer paid</strong> = sale price + cutter/stitcher/checker charges.<br>
-            2. <strong>Our cost</strong> = stock purchase cost + worker charges.<br>
-            3. <strong>Profit</strong> = customer paid − our cost. Green is profit, red is loss.
+            2. <strong>Converted price</strong> is the saved SAR amount, if converted.<br>
+            3. <strong>Profit</strong> = Cash Received − Total. Extra cash above the total is profit.
         </div>
 
         <div class="boxes">
@@ -105,7 +105,7 @@
             <div class="box">
                 <span>Net profit</span>
                 <strong class="{{ $totals['profit'] >= 0 ? 'profit-pos' : 'profit-neg' }}">{{ number_format($totals['profit'], 2) }}</strong>
-                <small>Customer paid − stock − workers</small>
+                <small>Cash received − total</small>
             </div>
         </div>
 
@@ -118,6 +118,8 @@
                     <th>Customer</th>
                     <th>Date</th>
                     <th class="right">Customer paid</th>
+                    <th class="right">Converted</th>
+                    <th class="right">Cash received</th>
                     <th class="right">Our cost</th>
                     <th class="right">Profit</th>
                 </tr>
@@ -131,11 +133,13 @@
                         <td>{{ $row['customer'] }}</td>
                         <td>{{ $row['date'] ? \Carbon\Carbon::parse($row['date'])->format('d M Y') : '-' }}</td>
                         <td class="right">{{ number_format($row['invoice_total'], 2) }}</td>
+                        <td class="right">{{ $row['converted_total'] !== null ? number_format($row['converted_total'], 2).' SAR' : '—' }}</td>
+                        <td class="right">{{ number_format($row['cash_received'], 2) }}</td>
                         <td class="right">{{ number_format($ourCost, 2) }}</td>
                         <td class="right {{ $row['profit'] >= 0 ? 'profit-pos' : 'profit-neg' }}">{{ number_format($row['profit'], 2) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7">No sale invoices found in this date range.</td></tr>
+                    <tr><td colspan="9">No sale invoices found in this date range.</td></tr>
                 @endforelse
             </tbody>
             @if ($rows->count())
@@ -143,6 +147,8 @@
                     <tr>
                         <td colspan="4" class="right">Total</td>
                         <td class="right">{{ number_format($totals['invoice_total'], 2) }}</td>
+                        <td class="right">{{ number_format($totals['converted_total'], 2) }} SAR</td>
+                        <td class="right">{{ number_format($totals['cash_received'], 2) }}</td>
                         <td class="right">{{ number_format($totals['stock_cost'] + $totals['stitching'], 2) }}</td>
                         <td class="right">{{ number_format($totals['profit'], 2) }}</td>
                     </tr>
@@ -216,15 +222,23 @@
                                         <td class="right"><strong>{{ number_format($row['invoice_total'], 2) }}</strong></td>
                                     </tr>
                                     <tr>
+                                        <td class="label">Converted price</td>
+                                        <td class="right">{{ $row['converted_total'] !== null ? number_format($row['converted_total'], 2).' SAR' : 'Not converted' }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="label">Cash received</td>
+                                        <td class="right">{{ number_format($row['cash_received'], 2) }}</td>
+                                    </tr>
+                                    <tr>
                                         <td class="label">Stock cost</td>
-                                        <td class="right">− {{ number_format($row['stock_cost'], 2) }}</td>
+                                        <td class="right">{{ number_format($row['stock_cost'], 2) }}</td>
                                     </tr>
                                     <tr>
                                         <td class="label">Worker cost</td>
-                                        <td class="right">− {{ number_format($row['stitching'], 2) }}</td>
+                                        <td class="right">{{ number_format($row['stitching'], 2) }}</td>
                                     </tr>
                                     <tr class="grand">
-                                        <td>Profit</td>
+                                        <td>Profit (Cash Received − Total)</td>
                                         <td class="right {{ $row['profit'] >= 0 ? 'profit-pos' : 'profit-neg' }}">{{ number_format($row['profit'], 2) }}</td>
                                     </tr>
                                 </table>
@@ -241,23 +255,15 @@
                     <td class="right">{{ number_format($totals['invoice_total'], 2) }}</td>
                 </tr>
                 <tr>
-                    <td>Stock cost</td>
-                    <td class="right">− {{ number_format($totals['stock_cost'], 2) }}</td>
+                    <td>Converted price</td>
+                    <td class="right">{{ number_format($totals['converted_total'], 2) }} SAR</td>
                 </tr>
                 <tr>
-                    <td>Cutter</td>
-                    <td class="right">− {{ number_format($totals['cutter'], 2) }}</td>
+                    <td>Cash received</td>
+                    <td class="right">{{ number_format($totals['cash_received'], 2) }}</td>
                 </tr>
                 <tr>
-                    <td>Stitcher</td>
-                    <td class="right">− {{ number_format($totals['stitcher'], 2) }}</td>
-                </tr>
-                <tr>
-                    <td>Checker</td>
-                    <td class="right">− {{ number_format($totals['checker'], 2) }}</td>
-                </tr>
-                <tr>
-                    <th>Net profit</th>
+                    <th>Net profit (Cash Received − Total)</th>
                     <th class="right {{ $totals['profit'] >= 0 ? 'profit-pos' : 'profit-neg' }}">{{ number_format($totals['profit'], 2) }}</th>
                 </tr>
             </table>

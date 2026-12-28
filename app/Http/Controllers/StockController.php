@@ -27,6 +27,12 @@ class StockController extends Controller
         $warehouseId = $request->query('warehouse_id');
         $stockStatus = $request->query('stock_status', 'all');
         $search = trim((string) $request->query('search', ''));
+        $filters = $request->validate([
+            'from_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+        ]);
+        $fromDate = $filters['from_date'] ?? '';
+        $toDate = $filters['to_date'] ?? '';
 
         if (!in_array($stockStatus, ['all', 'in_stock', 'out_of_stock', 'low_stock'], true)) {
             $stockStatus = 'all';
@@ -45,6 +51,18 @@ class StockController extends Controller
                 $q->where(function ($inner) use ($search) {
                     $inner->where('name', 'like', '%' . $search . '%')
                         ->orWhere('sku', 'like', '%' . $search . '%');
+                });
+            })
+            ->when($fromDate || $toDate, function ($q) use ($fromDate, $toDate, $warehouseId) {
+                $q->where(function ($inner) use ($fromDate, $toDate, $warehouseId) {
+                    $inner->where(function ($entered) use ($fromDate, $toDate) {
+                        $entered->when($fromDate, fn ($d) => $d->whereDate('created_at', '>=', $fromDate))
+                            ->when($toDate, fn ($d) => $d->whereDate('created_at', '<=', $toDate));
+                    })->orWhereHas('refills', function ($refill) use ($fromDate, $toDate, $warehouseId) {
+                        $refill->when($fromDate, fn ($d) => $d->whereDate('refilled_on', '>=', $fromDate))
+                            ->when($toDate, fn ($d) => $d->whereDate('refilled_on', '<=', $toDate))
+                            ->when($warehouseId, fn ($d) => $d->where('warehouse_id', $warehouseId));
+                    });
                 });
             });
 
@@ -137,6 +155,8 @@ class StockController extends Controller
             'warehouseId',
             'stockStatus',
             'search',
+            'fromDate',
+            'toDate',
             'totalStockCount',
             'inStockCount',
             'outOfStockCount',

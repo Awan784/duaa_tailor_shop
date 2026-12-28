@@ -22,6 +22,11 @@ class Stock extends Model
         return $this->hasMany(StockWarehouse::class, 'stock_id');
     }
 
+    public function refills()
+    {
+        return $this->hasMany(StockRefill::class, 'stock_id');
+    }
+
     public function warehouses()
     {
         return $this->belongsToMany(Warehouse::class, 'stock_warehouse', 'stock_id', 'warehouse_id')

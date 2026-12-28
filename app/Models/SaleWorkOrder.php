@@ -83,6 +83,18 @@ class SaleWorkOrder extends Model
         };
     }
 
+    public function stageLabelWithWorker(): string
+    {
+        $name = match ($this->current_stage) {
+            self::STAGE_CUTTER => $this->cutter?->name,
+            self::STAGE_STITCHER => $this->stitcher?->name,
+            self::STAGE_CHECKER => $this->checker?->name,
+            default => null,
+        };
+
+        return $name ? $this->stageLabel().' ('.$name.')' : $this->stageLabel();
+    }
+
     public function stageBadgeClass(): string
     {
         return match ($this->current_stage) {

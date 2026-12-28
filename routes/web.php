@@ -58,6 +58,7 @@ Route::group(['middleware' => 'auth'], function () {
         Route::get('sales/agreement/{id}', [SaleController::class, 'agreement'])->name('sales.agreement');
         Route::get('sales/sizes/{id}', [SaleController::class, 'sizes'])->name('sales.sizes');
         Route::post('sales/status/change', [SaleController::class, 'SaleStatusChange'])->name('sale.status.change');
+        Route::post('sales/{id}/convert-price', [SaleController::class, 'convertPrice'])->name('sales.convertPrice');
         Route::get('/sales/upload-images/{id}', [SaleController::class, 'uploadImages'])->name('sales.uploadImages');
         Route::post('/sales/upload-images/store', [SaleController::class, 'storeUploadedImages'])->name('sales.storeUploadedImages');
         Route::get('/sales/preview-stock-images/{id}', [SaleController::class, 'previewStockImages'])->name('sales.previewStockImages');

@@ -10,7 +10,7 @@ class Sale extends Model
 {
     use SoftDeletes;
     protected $table = 'sales';
-    protected $fillable = ['customer_id', 'tailor_id', 'date', 'bill_no', 'status', 'products', 'sub_total', 'labour_cost', 'discount', 'net_total', 'description', 'images', 'created_by', 'warehouse_id'];
+    protected $fillable = ['customer_id', 'tailor_id', 'date', 'bill_no', 'status', 'products', 'sub_total', 'labour_cost', 'discount', 'net_total', 'ksa_rate', 'converted_total', 'description', 'images', 'created_by', 'warehouse_id'];
 
     public function customer()
     {
@@ -55,6 +55,20 @@ class Sale extends Model
     public function invoiceTotal(): float
     {
         return (float) $this->net_total + $this->stitchingCost();
+    }
+
+    public function hasKsaConversion(): bool
+    {
+        return (float) $this->ksa_rate > 0;
+    }
+
+    public function convertedInvoiceTotal(): ?float
+    {
+        if (!$this->hasKsaConversion()) {
+            return $this->converted_total !== null ? (float) $this->converted_total : null;
+        }
+
+        return round($this->invoiceTotal() / (float) $this->ksa_rate, 2);
     }
     public function getProducts()
     {
