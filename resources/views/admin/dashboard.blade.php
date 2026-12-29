@@ -125,7 +125,7 @@
                                             <td>{{ $sale->customer->name ?? '-' }}</td>
                                             <td>{{ $sale->date ? date('Y-m-d', strtotime($sale->date)) : '-' }}</td>
                                             <td>
-                                                <span class="ds-badge {{ $sale->status == 'Completed' ? 'ds-badge-ok' : 'ds-badge-pending' }}">
+                                                <span class="ds-badge {{ in_array($sale->status, ['Completed', 'Shipment', 'Delivered'], true) ? 'ds-badge-ok' : 'ds-badge-pending' }}">
                                                     {{ $sale->status }}
                                                 </span>
                                             </td>

@@ -144,7 +144,7 @@ class ShipmentController extends Controller
         $status = $request->query('status', 'all');
         $excludeShipmentId = $request->query('shipment_id');
 
-        if (!in_array($status, ['all', 'Completed', 'Inprocessing'], true)) {
+        if (!in_array($status, ['all', 'Completed', 'Inprocessing', 'Shipment', 'Delivered'], true)) {
             $status = 'all';
         }
 

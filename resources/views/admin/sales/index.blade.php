@@ -87,10 +87,27 @@
             <div class="white_card sale-panel mb-3">
                 <div class="card-body py-3">
                     <form method="GET" action="{{ route('sales.index') }}" class="row g-2 align-items-end">
-                        <div class="col-md-6 col-lg-3">
+                        <div class="col-md-6 col-lg-2">
                             <label class="form-label sale-label" for="sku">Search by SKU</label>
                             <input type="text" name="sku" id="sku" class="form-control"
                                    value="{{ $sku ?? request('sku') }}" placeholder="e.g. DC-12">
+                        </div>
+                        <div class="col-md-6 col-lg-2">
+                            <label class="form-label sale-label" for="airway">Airway number</label>
+                            <input type="text" name="airway" id="airway" class="form-control"
+                                   value="{{ $airway ?? request('airway') }}" placeholder="Track / airway no">
+                        </div>
+                        <div class="col-md-3 col-lg-2">
+                            <label class="form-label sale-label" for="status">Status</label>
+                            <select name="status" id="status" class="form-select">
+                                <option value="all" {{ ($status ?? 'all') === 'all' ? 'selected' : '' }}>All</option>
+                                <option value="Inprocessing" {{ ($status ?? '') === 'Inprocessing' ? 'selected' : '' }}>Inprocessing</option>
+                                <option value="Completed" {{ ($status ?? '') === 'Completed' ? 'selected' : '' }}>Completed</option>
+                                <option value="Shipment" {{ ($status ?? '') === 'Shipment' ? 'selected' : '' }}>Shipment</option>
+                                @if(auth()->user()->user_type == 1)
+                                    <option value="Delivered" {{ ($status ?? '') === 'Delivered' ? 'selected' : '' }}>Delivered</option>
+                                @endif
+                            </select>
                         </div>
                         <div class="col-md-3 col-lg-2">
                             <label class="form-label sale-label" for="from_date">From date</label>
@@ -104,12 +121,12 @@
                         </div>
                         <div class="col-md-3 col-lg-2">
                             <label class="form-label sale-label" for="customSearchDataTable">Quick filter</label>
-                            <input type="text" id="customSearchDataTable" class="form-control" placeholder="Bill / customer">
+                            <input type="text" id="customSearchDataTable" class="form-control" placeholder="Bill / customer / airway">
                         </div>
                         <div class="col-auto">
                             <button type="submit" class="btn btn-dark">Filter</button>
                         </div>
-                        @if(($sku ?? request('sku')) || $fromDate || $toDate)
+                        @if(($sku ?? request('sku')) || ($airway ?? request('airway')) || (($status ?? 'all') !== 'all') || $fromDate || $toDate)
                             <div class="col-auto">
                                 <a href="{{ route('sales.index') }}" class="btn btn-outline-secondary">Clear</a>
                             </div>
@@ -177,11 +194,16 @@
                                         $createdName = $data->createdByUser->name
                                             ?? optional($data->createdBy)->name
                                             ?? ($data->created_by ? ('User #'.$data->created_by) : '-');
+                                        $shipment = $data->shipments->first();
+                                        $airwayNumber = $shipment->shipment_number ?? '';
                                     @endphp
                                     <tr>
                                         <td class="text-muted" data-order="{{ $data->id }}">{{ $key + 1 }}</td>
                                         <td data-order="{{ $data->id }}">
                                             <div class="sale-bill">{{ $data->bill_no }}</div>
+                                            @if($airwayNumber !== '')
+                                                <div class="sale-airway">{{ $airwayNumber }}</div>
+                                            @endif
                                         </td>
                                         <td>
                                             <div class="sale-customer">{{ $data->customer ? $data->customer->name : '-' }}</div>
@@ -195,19 +217,26 @@
                                                             data-sale-id="{{ $data->id }}"
                                                             data-current-status="{{ $data->status }}"
                                                             data-bill-no="{{ $data->bill_no }}"
+                                                            data-customer-name="{{ $data->customer->name ?? '' }}"
                                                             data-invoice-total="{{ $data->invoiceTotal() }}"
                                                             data-converted-total="{{ $data->convertedInvoiceTotal() ?? '' }}"
-                                                            data-ksa-rate="{{ $data->ksa_rate ?? '' }}">
+                                                            data-ksa-rate="{{ $data->ksa_rate ?? '' }}"
+                                                            data-airway="{{ $shipment->shipment_number ?? '' }}"
+                                                            data-shipment-date="{{ optional($shipment?->shipment_date)->format('Y-m-d') }}">
                                                         <option value="Inprocessing" {{ $data->status == 'Inprocessing' ? 'selected' : '' }}>Inprocessing</option>
                                                         <option value="Completed" {{ $data->status == 'Completed' ? 'selected' : '' }}>Completed</option>
+                                                        <option value="Shipment" {{ $data->status == 'Shipment' ? 'selected' : '' }}>Shipment</option>
+                                                        @if(auth()->user()->user_type == 1)
+                                                            <option value="Delivered" {{ $data->status == 'Delivered' ? 'selected' : '' }}>Delivered</option>
+                                                        @endif
                                                     </select>
                                                 @else
-                                                    <span class="sale-tag {{ $data->status == 'Completed' ? 'sale-tag-done' : 'sale-tag-warn' }}">
+                                                    <span class="sale-tag {{ in_array($data->status, ['Completed', 'Delivered'], true) ? 'sale-tag-done' : ($data->status == 'Shipment' ? 'sale-tag-checker' : 'sale-tag-warn') }}">
                                                         {{ $data->status }}
                                                     </span>
                                                 @endif
                                             @else
-                                                <span class="sale-tag {{ $data->status == 'Completed' ? 'sale-tag-done' : 'sale-tag-warn' }}">
+                                                <span class="sale-tag {{ in_array($data->status, ['Completed', 'Delivered'], true) ? 'sale-tag-done' : ($data->status == 'Shipment' ? 'sale-tag-checker' : 'sale-tag-warn') }}">
                                                     {{ $data->status }}
                                                 </span>
                                             @endauth
@@ -435,7 +464,7 @@
         </div>
     </div>
 
-    <!-- Payment Modal for Completed Status -->
+    <!-- Complete Invoice Modal -->
     <div class="modal fade" id="paymentModal" tabindex="-1" aria-labelledby="paymentModalLabel" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -457,12 +486,15 @@
                             <input type="text" class="form-control" id="paymentOriginalTotal" readonly>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Converted Price</label>
-                            <input type="text" class="form-control" id="paymentConvertedTotal" readonly>
+                            <label class="form-label" for="paymentKsaRate">Convert (1 SAR equals)</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="paymentKsaRate" name="ksa_rate" min="0.0001" step="0.0001" placeholder="e.g. 74.50">
+                                <button type="button" class="btn btn-outline-secondary" id="paymentConvertBtn">Convert</button>
+                            </div>
                         </div>
                         <div class="mb-3">
-                            <label for="cash_received" class="form-label" id="cashReceivedLabel">Cash Received</label>
-                            <input type="number" class="form-control" id="cash_received" name="cash_received" value="0" step="0.01" min="0">
+                            <label class="form-label">Converted Price</label>
+                            <input type="text" class="form-control" id="paymentConvertedTotal" readonly>
                         </div>
                         <div class="mb-3">
                             <label for="description" class="form-label">Description</label>
@@ -471,12 +503,92 @@
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary">Complete Sale</button>
+                        <button type="submit" class="btn btn-primary">Complete Invoice</button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
+
+    <!-- Shipment Modal -->
+    <div class="modal fade" id="shipmentStatusModal" tabindex="-1" aria-labelledby="shipmentStatusModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="shipmentStatusModalLabel">Create Shipment</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="shipmentStatusForm" action="{{ route('sale.status.change') }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="saleId" id="shipmentSaleId">
+                    <input type="hidden" name="status" value="Shipment">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Invoice</label>
+                            <input type="text" class="form-control" id="shipmentBillNo" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Customer</label>
+                            <input type="text" class="form-control" id="shipmentCustomerName" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="airway_number">Airway Number</label>
+                            <input type="text" class="form-control" id="airway_number" name="airway_number" required placeholder="Track number">
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label" for="shipment_date">Date</label>
+                            <input type="date" class="form-control" id="shipment_date" name="shipment_date" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Shipment</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    @if(auth()->user()->user_type == 1)
+    <!-- Delivered / Cash Received Modal -->
+    <div class="modal fade" id="deliveredModal" tabindex="-1" aria-labelledby="deliveredModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="deliveredModalLabel">Delivered</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="deliveredForm" action="{{ route('sale.status.change') }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="saleId" id="deliveredSaleId">
+                    <input type="hidden" name="status" value="Delivered">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Invoice</label>
+                            <input type="text" class="form-control" id="deliveredBillNo" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Net Total</label>
+                            <input type="text" class="form-control" id="deliveredOriginalTotal" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Converted Price</label>
+                            <input type="text" class="form-control" id="deliveredConvertedTotal" readonly>
+                        </div>
+                        <div class="mb-0">
+                            <label for="delivered_cash_received" class="form-label" id="deliveredCashLabel">Cash Received</label>
+                            <input type="number" class="form-control" id="delivered_cash_received" name="cash_received" value="0" step="0.01" min="0" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Delivery</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    @endif
 
     <!-- Stock Images Preview Modal -->
     <div class="modal fade" id="stockImagesPreviewModal" tabindex="-1" aria-labelledby="stockImagesPreviewModalLabel" aria-hidden="true">
@@ -663,6 +775,12 @@
             font-weight: 700;
             color: #2c2a26;
         }
+        .sale-airway {
+            margin-top: 2px;
+            color: #6f6a63;
+            font-size: 11px;
+            font-weight: 600;
+        }
         .sale-customer {
             font-weight: 600;
         }
@@ -737,7 +855,7 @@
             font-size: 12px;
         }
         .sale-status-select {
-            min-width: 130px;
+            min-width: 140px;
             border-radius: 8px;
             border-color: #e6e3dc;
             font-size: 12px;
@@ -1354,34 +1472,88 @@
                 saleConvertRate.addEventListener('input', updateSaleConvertPreview);
             }
 
+            const paymentKsaRate = document.getElementById('paymentKsaRate');
+            const paymentOriginalTotal = document.getElementById('paymentOriginalTotal');
+            const paymentConvertedTotal = document.getElementById('paymentConvertedTotal');
+
+            function updateCompleteConvertPreview() {
+                const original = parseFloat(paymentOriginalTotal.dataset.amount || '0');
+                const rate = parseFloat(paymentKsaRate.value);
+                paymentConvertedTotal.value = rate > 0 ? ((original / rate).toFixed(2) + ' SAR') : 'Not converted';
+            }
+
+            if (paymentKsaRate) {
+                paymentKsaRate.addEventListener('input', updateCompleteConvertPreview);
+            }
+            const paymentConvertBtn = document.getElementById('paymentConvertBtn');
+            if (paymentConvertBtn) {
+                paymentConvertBtn.addEventListener('click', updateCompleteConvertPreview);
+            }
+
+            function restoreStatusOnClose(modalEl, select, currentStatus) {
+                modalEl.addEventListener('hidden.bs.modal', function () {
+                    select.value = currentStatus;
+                }, { once: true });
+            }
+
             const statusSelects = document.querySelectorAll('.statusSelect');
             statusSelects.forEach(select => {
                 select.addEventListener('change', function() {
                     const saleId = this.getAttribute('data-sale-id');
                     const currentStatus = this.getAttribute('data-current-status');
                     const newStatus = this.value;
+                    const invoiceTotal = parseFloat(this.getAttribute('data-invoice-total') || '0');
+                    const convertedTotal = this.getAttribute('data-converted-total');
+                    const billNo = this.getAttribute('data-bill-no') || '';
 
-                    if (newStatus === 'Completed' && currentStatus !== 'Completed') {
-                        const invoiceTotal = parseFloat(this.getAttribute('data-invoice-total') || '0');
-                        const convertedTotal = this.getAttribute('data-converted-total');
+                    if (newStatus === currentStatus) {
+                        return;
+                    }
+
+                    if (newStatus === 'Completed') {
                         document.getElementById('paymentSaleId').value = saleId;
-                        document.getElementById('paymentBillNo').value = this.getAttribute('data-bill-no') || '';
-                        document.getElementById('paymentOriginalTotal').value = invoiceTotal.toFixed(2);
-                        if (convertedTotal) {
-                            document.getElementById('paymentConvertedTotal').value = Number(convertedTotal).toFixed(2) + ' SAR';
-                            document.getElementById('cashReceivedLabel').textContent = 'Cash Received (SAR)';
-                            document.getElementById('cash_received').value = Number(convertedTotal).toFixed(2);
-                        } else {
-                            document.getElementById('paymentConvertedTotal').value = 'Not converted';
-                            document.getElementById('cashReceivedLabel').textContent = 'Cash Received';
-                            document.getElementById('cash_received').value = invoiceTotal.toFixed(2);
+                        document.getElementById('paymentBillNo').value = billNo;
+                        paymentOriginalTotal.value = invoiceTotal.toFixed(2);
+                        paymentOriginalTotal.dataset.amount = String(invoiceTotal);
+                        paymentKsaRate.value = this.getAttribute('data-ksa-rate') || '';
+                        document.getElementById('description').value = '';
+                        updateCompleteConvertPreview();
+                        if (!paymentKsaRate.value && convertedTotal) {
+                            paymentConvertedTotal.value = Number(convertedTotal).toFixed(2) + ' SAR';
                         }
-                        const paymentModal = new bootstrap.Modal(document.getElementById('paymentModal'));
+                        const paymentModalEl = document.getElementById('paymentModal');
+                        const paymentModal = new bootstrap.Modal(paymentModalEl);
                         paymentModal.show();
-
-                        paymentModal._element.addEventListener('hidden.bs.modal', function() {
-                            select.value = currentStatus;
-                        }, { once: true });
+                        restoreStatusOnClose(paymentModalEl, this, currentStatus);
+                    } else if (newStatus === 'Shipment') {
+                        document.getElementById('shipmentSaleId').value = saleId;
+                        document.getElementById('shipmentBillNo').value = billNo;
+                        document.getElementById('shipmentCustomerName').value = this.getAttribute('data-customer-name') || '';
+                        document.getElementById('airway_number').value = this.getAttribute('data-airway') || '';
+                        const today = new Date();
+                        const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+                        document.getElementById('shipment_date').value = this.getAttribute('data-shipment-date') || localDate;
+                        const shipmentModalEl = document.getElementById('shipmentStatusModal');
+                        const shipmentModal = new bootstrap.Modal(shipmentModalEl);
+                        shipmentModal.show();
+                        restoreStatusOnClose(shipmentModalEl, this, currentStatus);
+                    } else if (newStatus === 'Delivered') {
+                        document.getElementById('deliveredSaleId').value = saleId;
+                        document.getElementById('deliveredBillNo').value = billNo;
+                        document.getElementById('deliveredOriginalTotal').value = invoiceTotal.toFixed(2);
+                        if (convertedTotal) {
+                            document.getElementById('deliveredConvertedTotal').value = Number(convertedTotal).toFixed(2) + ' SAR';
+                            document.getElementById('deliveredCashLabel').textContent = 'Cash Received (SAR)';
+                            document.getElementById('delivered_cash_received').value = Number(convertedTotal).toFixed(2);
+                        } else {
+                            document.getElementById('deliveredConvertedTotal').value = 'Not converted';
+                            document.getElementById('deliveredCashLabel').textContent = 'Cash Received';
+                            document.getElementById('delivered_cash_received').value = invoiceTotal.toFixed(2);
+                        }
+                        const deliveredModalEl = document.getElementById('deliveredModal');
+                        const deliveredModal = new bootstrap.Modal(deliveredModalEl);
+                        deliveredModal.show();
+                        restoreStatusOnClose(deliveredModalEl, this, currentStatus);
                     } else if (newStatus === 'Inprocessing') {
                         const form = document.createElement('form');
                         form.method = 'POST';

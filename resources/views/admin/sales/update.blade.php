@@ -105,6 +105,8 @@
                                             <select name="status" class="form-control select2-select" id="status" required>
                                                 <option value="Inprocessing" {{$edit->status == "Inprocessing" ? 'selected' : ''}}>Inprocessing</option>
                                                 <option value="Completed" {{$edit->status == "Completed" ? 'selected' : ''}}>Completed</option>
+                                                <option value="Shipment" {{$edit->status == "Shipment" ? 'selected' : ''}}>Shipment</option>
+                                                <option value="Delivered" {{$edit->status == "Delivered" ? 'selected' : ''}}>Delivered</option>
                                             </select>
                                         </div>
                                          <div class="col-md-6 mt-3 product-only">

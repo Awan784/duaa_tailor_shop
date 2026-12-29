@@ -65,6 +65,8 @@
                                                 <option value="all">All</option>
                                                 <option value="Inprocessing">Inprocessing</option>
                                                 <option value="Completed">Completed</option>
+                                                <option value="Shipment">Shipment</option>
+                                                <option value="Delivered">Delivered</option>
                                             </select>
                                         </div>
 

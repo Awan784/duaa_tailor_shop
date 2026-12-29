@@ -12,8 +12,10 @@ use App\Models\StockSubCategory;
 use App\Models\Warehouse;
 use App\Models\User;
 use App\Models\SaleWorkOrder;
+use App\Models\Shipment;
 use App\Services\SaleWorkOrderService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class SaleController extends Controller
@@ -30,16 +32,29 @@ class SaleController extends Controller
         $filters = $request->validate([
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+            'status' => ['nullable', 'in:all,Inprocessing,Completed,Shipment,Delivered'],
         ]);
         $sku = trim((string) $request->query('sku', ''));
+        $airway = trim((string) $request->query('airway', ''));
+        $status = $filters['status'] ?? 'all';
+        $isAdmin = (int) auth()->user()->user_type === User::TYPE_ADMIN;
+        if (!$isAdmin && $status === 'Delivered') {
+            $status = 'all';
+        }
 
         $totalData = Sale::query()
-            ->with(['workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker', 'workLogs', 'ledger'])
+            ->with(['customer', 'workOrder.cutter', 'workOrder.stitcher', 'workOrder.checker', 'workLogs', 'ledger', 'shipments'])
             ->when($filters['from_date'] ?? null, function ($q, $fromDate) {
                 $q->whereDate('date', '>=', $fromDate);
             })
             ->when($filters['to_date'] ?? null, function ($q, $toDate) {
                 $q->whereDate('date', '<=', $toDate);
+            })
+            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($airway !== '', function ($q) use ($airway) {
+                $q->whereHas('shipments', function ($shipmentQuery) use ($airway) {
+                    $shipmentQuery->where('shipment_number', 'like', '%'.$airway.'%');
+                });
             })
             ->when($sku !== '', function ($q) use ($sku) {
                 $q->where(function ($skuQuery) use ($sku) {
@@ -87,7 +102,7 @@ class SaleController extends Controller
         $stats = [
             'total' => $totalData->count(),
             'inProcessing' => $totalData->where('status', 'Inprocessing')->count(),
-            'completed' => $totalData->where('status', 'Completed')->count(),
+            'completed' => $totalData->whereIn('status', ['Completed', 'Shipment', 'Delivered'])->count(),
             'netTotal' => (float) $totalData->sum(fn ($s) => $s->invoiceTotal()),
             'workCutting' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'cutter')->count(),
             'workStitching' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'stitcher')->count(),
@@ -95,7 +110,7 @@ class SaleController extends Controller
             'workDone' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'work_completed')->count(),
         ];
 
-        return view('admin.sales.index', compact('totalData', 'sku', 'workerOptions', 'stats') + [
+        return view('admin.sales.index', compact('totalData', 'sku', 'airway', 'status', 'workerOptions', 'stats') + [
             'fromDate' => $filters['from_date'] ?? '',
             'toDate' => $filters['to_date'] ?? '',
         ]);
@@ -556,31 +571,105 @@ class SaleController extends Controller
 
     public function SaleStatusChange(Request $request)
     {
-        $sale = Sale::with('workLogs')->find($request->saleId);
-        if ($sale) {
-            $sale->update([
-                "status" => $request->status ?? "Completed",
-            ]);
-            // Only create ledger entry if status is being changed to Completed and cash_received is provided
-            if ($request->status == 'Completed' && isset($request->cash_received) && $request->cash_received > 0) {
-                $converted = $sale->convertedInvoiceTotal();
-                Ledger::create([
-                    "sale_id" => $sale->id,
-                    "customer_id" => $sale->customer_id,
-                    "total_price" => $converted ?? $sale->invoiceTotal(),
-                    "amount" => $request->cash_received,
-                    "transaction_type" => "debit",
-                    "detail" => $converted !== null ? "sale order SAR" : "sale order",
-                ]);
+        abort_unless((int) auth()->user()->user_type === User::TYPE_ADMIN, 403);
+
+        $validated = $request->validate([
+            'saleId' => ['required', 'integer', 'exists:sales,id'],
+            'status' => ['required', Rule::in(['Inprocessing', 'Completed', 'Shipment', 'Delivered'])],
+            'ksa_rate' => ['nullable', 'numeric', 'min:0.0001'],
+            'cash_received' => ['nullable', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string'],
+            'airway_number' => ['required_if:status,Shipment', 'nullable', 'string', 'max:255'],
+            'shipment_date' => ['required_if:status,Shipment', 'nullable', 'date'],
+        ]);
+
+        $sale = Sale::with(['workLogs', 'customer', 'shipments', 'ledger'])->findOrFail($validated['saleId']);
+
+        DB::transaction(function () use ($sale, $validated, $request) {
+            if ($request->filled('ksa_rate')) {
+                $rate = (float) $validated['ksa_rate'];
+                $sale->ksa_rate = $rate;
+                $sale->converted_total = round($sale->invoiceTotal() / $rate, 2);
+            } elseif (in_array($validated['status'], ['Completed', 'Shipment', 'Delivered'], true) && $sale->hasKsaConversion()) {
+                $sale->converted_total = $sale->convertedInvoiceTotal();
             }
 
-            if ($request->status == 'Completed' && $sale->hasKsaConversion()) {
-                $sale->update([
-                    'converted_total' => $sale->convertedInvoiceTotal(),
-                ]);
+            if ($request->filled('description')) {
+                $sale->description = $validated['description'];
             }
+
+            $sale->status = $validated['status'];
+            $sale->save();
+
+            if ($validated['status'] === 'Shipment') {
+                $this->syncSaleShipment(
+                    $sale,
+                    trim((string) $validated['airway_number']),
+                    $validated['shipment_date']
+                );
+            }
+
+            if ($validated['status'] === 'Delivered' && (float) ($validated['cash_received'] ?? 0) > 0) {
+                $alreadyPaid = $sale->ledger()
+                    ->where(function ($query) {
+                        $query->where('detail', 'sale order')
+                            ->orWhere('detail', 'sale order SAR');
+                    })
+                    ->exists();
+
+                if (!$alreadyPaid) {
+                    $converted = $sale->convertedInvoiceTotal();
+                    Ledger::create([
+                        'sale_id' => $sale->id,
+                        'customer_id' => $sale->customer_id,
+                        'total_price' => $converted ?? $sale->invoiceTotal(),
+                        'amount' => $validated['cash_received'],
+                        'transaction_type' => 'debit',
+                        'detail' => $converted !== null ? 'sale order SAR' : 'sale order',
+                    ]);
+                }
+            }
+        });
+
+        $message = match ($validated['status']) {
+            'Completed' => $sale->bill_no.' marked as Complete Invoice.',
+            'Shipment' => $sale->bill_no.' shipped. Airway saved as shipment track number.',
+            'Delivered' => $sale->bill_no.' marked as Delivered.',
+            default => $sale->bill_no.' status updated.',
+        };
+
+        return redirect()->route('sales.index')->with('success', $message);
+    }
+
+    private function syncSaleShipment(Sale $sale, string $airwayNumber, string $shipmentDate): void
+    {
+        if (!$sale->customer_id) {
+            abort(422, 'This invoice has no customer, so a shipment cannot be created.');
         }
-        return redirect()->route('sales.index');
+
+        $description = trim('Invoice '.$sale->bill_no.($sale->customer?->name ? ' · '.$sale->customer->name : ''));
+        $existing = $sale->shipments()->first();
+
+        if ($existing) {
+            $existing->update([
+                'customer_id' => $sale->customer_id,
+                'shipment_number' => $airwayNumber,
+                'shipment_date' => $shipmentDate,
+                'description' => $existing->description ?: $description,
+            ]);
+
+            return;
+        }
+
+        $shipment = Shipment::create([
+            'customer_id' => $sale->customer_id,
+            'shipment_number' => $airwayNumber,
+            'shipment_date' => $shipmentDate,
+            'description' => $description,
+            'created_by' => auth()->id(),
+        ]);
+
+        $shipment->sales()->sync([$sale->id]);
     }
 
 

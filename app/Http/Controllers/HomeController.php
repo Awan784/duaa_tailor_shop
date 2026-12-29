@@ -43,7 +43,7 @@ class HomeController extends Controller
             'monthSales' => Sale::whereDate('date', '>=', $monthStart)->count(),
             'monthRevenue' => (float) Sale::whereDate('date', '>=', $monthStart)->sum('net_total'),
             'inProcessing' => Sale::where('status', 'Inprocessing')->count(),
-            'completed' => Sale::where('status', 'Completed')->count(),
+            'completed' => Sale::whereIn('status', ['Completed', 'Shipment', 'Delivered'])->count(),
             'lowStock' => Stock::where('expense', 0)->where('quantity', '<=', 5)->count(),
             'stockQty' => (float) Stock::where('expense', 0)->sum('quantity'),
             'todayCashReceived' => (float) Ledger::whereDate('created_at', $today)
