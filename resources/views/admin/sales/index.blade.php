@@ -1167,14 +1167,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            if (window.jQuery && jQuery.fn.select2) {
-                jQuery('#airway_number').select2({
-                    placeholder: 'Search airway number',
-                    allowClear: true,
-                    width: '100%',
-                    dropdownParent: jQuery('#shipmentStatusModal'),
-                });
-            }
             const deleteButtons = document.querySelectorAll('.modalDeleteButton');
             const deleteForm = document.getElementById('deleteForm');
 
@@ -1185,12 +1177,21 @@
                 });
             });
 
-            ['workTimelineModal', 'assignWorkerModal', 'returnWorkModal', 'stockImagesPreviewModal', 'ksaConvertModal', 'saleConvertModal', 'paymentModal'].forEach(function (modalId) {
+            ['workTimelineModal', 'assignWorkerModal', 'returnWorkModal', 'stockImagesPreviewModal', 'ksaConvertModal', 'saleConvertModal', 'paymentModal', 'shipmentStatusModal', 'deliveredModal'].forEach(function (modalId) {
                 const modal = document.getElementById(modalId);
                 if (modal && modal.parentElement !== document.body) {
                     document.body.appendChild(modal);
                 }
             });
+
+            if (window.jQuery && jQuery.fn.select2) {
+                jQuery('#airway_number').select2({
+                    placeholder: 'Search airway number',
+                    allowClear: true,
+                    width: '100%',
+                    dropdownParent: jQuery('#shipmentStatusModal'),
+                });
+            }
 
             if (window.jQuery && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable('.sale-table')) {
                 jQuery('.sale-table').DataTable().order([[0, 'desc']]).draw();
@@ -1525,92 +1526,129 @@
                 paymentConvertBtn.addEventListener('click', updateCompleteConvertPreview);
             }
 
-            function restoreStatusOnClose(modalEl, select, currentStatus) {
-                modalEl.addEventListener('hidden.bs.modal', function () {
+            function restoreSaleStatus(saleId, currentStatus) {
+                document.querySelectorAll('.statusSelect[data-sale-id="' + saleId + '"]').forEach(function (select) {
                     select.value = currentStatus;
+                });
+            }
+
+            function restoreStatusOnClose(modalEl, saleId, currentStatus) {
+                if (!modalEl) return;
+                modalEl.addEventListener('hidden.bs.modal', function () {
+                    restoreSaleStatus(saleId, currentStatus);
                 }, { once: true });
             }
 
-            const statusSelects = document.querySelectorAll('.statusSelect');
-            statusSelects.forEach(select => {
-                select.addEventListener('change', function() {
-                    const saleId = this.getAttribute('data-sale-id');
-                    const currentStatus = this.getAttribute('data-current-status');
-                    const newStatus = this.value;
-                    const invoiceTotal = parseFloat(this.getAttribute('data-invoice-total') || '0');
-                    const convertedTotal = this.getAttribute('data-converted-total');
-                    const billNo = this.getAttribute('data-bill-no') || '';
+            function showSaleModal(modalId) {
+                const modalEl = document.getElementById(modalId);
+                if (!modalEl || typeof bootstrap === 'undefined') {
+                    return null;
+                }
+                if (modalEl.parentElement !== document.body) {
+                    document.body.appendChild(modalEl);
+                }
+                return {
+                    el: modalEl,
+                    instance: bootstrap.Modal.getOrCreateInstance(modalEl),
+                };
+            }
 
-                    if (newStatus === currentStatus) {
+            document.addEventListener('change', function (event) {
+                const select = event.target instanceof Element ? event.target.closest('.statusSelect') : null;
+                if (!select) {
+                    return;
+                }
+
+                const saleId = select.getAttribute('data-sale-id');
+                const currentStatus = select.getAttribute('data-current-status');
+                const newStatus = select.value;
+                const invoiceTotal = parseFloat(select.getAttribute('data-invoice-total') || '0');
+                const convertedTotal = select.getAttribute('data-converted-total');
+                const billNo = select.getAttribute('data-bill-no') || '';
+
+                if (newStatus === currentStatus) {
+                    return;
+                }
+
+                if (newStatus === 'Completed') {
+                    document.getElementById('paymentSaleId').value = saleId;
+                    document.getElementById('paymentBillNo').value = billNo;
+                    paymentOriginalTotal.value = invoiceTotal.toFixed(2);
+                    paymentOriginalTotal.dataset.amount = String(invoiceTotal);
+                    paymentKsaRate.value = select.getAttribute('data-ksa-rate') || '';
+                    document.getElementById('description').value = '';
+                    updateCompleteConvertPreview();
+                    if (!paymentKsaRate.value && convertedTotal) {
+                        paymentConvertedTotal.value = Number(convertedTotal).toFixed(2) + ' SAR';
+                    }
+                    const paymentModal = showSaleModal('paymentModal');
+                    if (!paymentModal) {
+                        restoreSaleStatus(saleId, currentStatus);
                         return;
                     }
-
-                    if (newStatus === 'Completed') {
-                        document.getElementById('paymentSaleId').value = saleId;
-                        document.getElementById('paymentBillNo').value = billNo;
-                        paymentOriginalTotal.value = invoiceTotal.toFixed(2);
-                        paymentOriginalTotal.dataset.amount = String(invoiceTotal);
-                        paymentKsaRate.value = this.getAttribute('data-ksa-rate') || '';
-                        document.getElementById('description').value = '';
-                        updateCompleteConvertPreview();
-                        if (!paymentKsaRate.value && convertedTotal) {
-                            paymentConvertedTotal.value = Number(convertedTotal).toFixed(2) + ' SAR';
-                        }
-                        const paymentModalEl = document.getElementById('paymentModal');
-                        const paymentModal = new bootstrap.Modal(paymentModalEl);
-                        paymentModal.show();
-                        restoreStatusOnClose(paymentModalEl, this, currentStatus);
-                    } else if (newStatus === 'Shipment') {
-                        document.getElementById('shipmentSaleId').value = saleId;
-                        document.getElementById('shipmentBillNo').value = billNo;
-                        document.getElementById('shipmentCustomerName').value = this.getAttribute('data-customer-name') || '';
-                        const airwaySelect = document.getElementById('airway_number');
-                        const currentAirway = this.getAttribute('data-airway') || '';
-                        if (currentAirway && !Array.from(airwaySelect.options).some(option => option.value === currentAirway)) {
-                            airwaySelect.add(new Option(currentAirway, currentAirway));
-                        }
-                        if (window.jQuery && jQuery.fn.select2) {
-                            jQuery(airwaySelect).val(currentAirway).trigger('change');
-                        } else {
-                            airwaySelect.value = currentAirway;
-                        }
-                        const today = new Date();
-                        const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-                        document.getElementById('shipment_date').value = this.getAttribute('data-shipment-date') || localDate;
-                        const shipmentModalEl = document.getElementById('shipmentStatusModal');
-                        const shipmentModal = new bootstrap.Modal(shipmentModalEl);
-                        shipmentModal.show();
-                        restoreStatusOnClose(shipmentModalEl, this, currentStatus);
-                    } else if (newStatus === 'Delivered') {
-                        document.getElementById('deliveredSaleId').value = saleId;
-                        document.getElementById('deliveredBillNo').value = billNo;
-                        document.getElementById('deliveredOriginalTotal').value = invoiceTotal.toFixed(2);
-                        if (convertedTotal) {
-                            document.getElementById('deliveredConvertedTotal').value = Number(convertedTotal).toFixed(2) + ' SAR';
-                            document.getElementById('deliveredCashLabel').textContent = 'Cash Received (SAR)';
-                            document.getElementById('delivered_cash_received').value = Number(convertedTotal).toFixed(2);
-                        } else {
-                            document.getElementById('deliveredConvertedTotal').value = 'Not converted';
-                            document.getElementById('deliveredCashLabel').textContent = 'Cash Received';
-                            document.getElementById('delivered_cash_received').value = invoiceTotal.toFixed(2);
-                        }
-                        const deliveredModalEl = document.getElementById('deliveredModal');
-                        const deliveredModal = new bootstrap.Modal(deliveredModalEl);
-                        deliveredModal.show();
-                        restoreStatusOnClose(deliveredModalEl, this, currentStatus);
-                    } else if (newStatus === 'Inprocessing') {
-                        const form = document.createElement('form');
-                        form.method = 'POST';
-                        form.action = '{{ route("sale.status.change") }}';
-                        form.innerHTML = `
-                            @csrf
-                            <input type="hidden" name="saleId" value="${saleId}">
-                            <input type="hidden" name="status" value="Inprocessing">
-                        `;
-                        document.body.appendChild(form);
-                        form.submit();
+                    paymentModal.instance.show();
+                    restoreStatusOnClose(paymentModal.el, saleId, currentStatus);
+                } else if (newStatus === 'Shipment') {
+                    document.getElementById('shipmentSaleId').value = saleId;
+                    document.getElementById('shipmentBillNo').value = billNo;
+                    document.getElementById('shipmentCustomerName').value = select.getAttribute('data-customer-name') || '';
+                    const airwaySelect = document.getElementById('airway_number');
+                    const currentAirway = select.getAttribute('data-airway') || '';
+                    if (currentAirway && !Array.from(airwaySelect.options).some(option => option.value === currentAirway)) {
+                        airwaySelect.add(new Option(currentAirway, currentAirway));
                     }
-                });
+                    if (window.jQuery && jQuery.fn.select2) {
+                        jQuery(airwaySelect).val(currentAirway).trigger('change');
+                    } else {
+                        airwaySelect.value = currentAirway;
+                    }
+                    const today = new Date();
+                    const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+                    document.getElementById('shipment_date').value = select.getAttribute('data-shipment-date') || localDate;
+                    const shipmentModal = showSaleModal('shipmentStatusModal');
+                    if (!shipmentModal) {
+                        restoreSaleStatus(saleId, currentStatus);
+                        return;
+                    }
+                    shipmentModal.instance.show();
+                    restoreStatusOnClose(shipmentModal.el, saleId, currentStatus);
+                } else if (newStatus === 'Delivered') {
+                    const deliveredSaleId = document.getElementById('deliveredSaleId');
+                    if (!deliveredSaleId) {
+                        restoreSaleStatus(saleId, currentStatus);
+                        return;
+                    }
+                    deliveredSaleId.value = saleId;
+                    document.getElementById('deliveredBillNo').value = billNo;
+                    document.getElementById('deliveredOriginalTotal').value = invoiceTotal.toFixed(2);
+                    if (convertedTotal) {
+                        document.getElementById('deliveredConvertedTotal').value = Number(convertedTotal).toFixed(2) + ' SAR';
+                        document.getElementById('deliveredCashLabel').textContent = 'Cash Received (SAR)';
+                        document.getElementById('delivered_cash_received').value = Number(convertedTotal).toFixed(2);
+                    } else {
+                        document.getElementById('deliveredConvertedTotal').value = 'Not converted';
+                        document.getElementById('deliveredCashLabel').textContent = 'Cash Received';
+                        document.getElementById('delivered_cash_received').value = invoiceTotal.toFixed(2);
+                    }
+                    const deliveredModal = showSaleModal('deliveredModal');
+                    if (!deliveredModal) {
+                        restoreSaleStatus(saleId, currentStatus);
+                        return;
+                    }
+                    deliveredModal.instance.show();
+                    restoreStatusOnClose(deliveredModal.el, saleId, currentStatus);
+                } else if (newStatus === 'Inprocessing') {
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = '{{ route("sale.status.change") }}';
+                    form.innerHTML = `
+                        @csrf
+                        <input type="hidden" name="saleId" value="${saleId}">
+                        <input type="hidden" name="status" value="Inprocessing">
+                    `;
+                    document.body.appendChild(form);
+                    form.submit();
+                }
             });
         });
     </script>
