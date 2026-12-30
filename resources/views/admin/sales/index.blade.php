@@ -1,4 +1,23 @@
 @extends('admin.layout.interface')
+@section('css')
+    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <style>
+        #shipmentStatusModal .select2-container { width: 100% !important; }
+        #shipmentStatusModal .select2-container .select2-selection--single {
+            height: 38px;
+            border: 1px solid #ced4da;
+            border-radius: .375rem;
+        }
+        #shipmentStatusModal .select2-container--default .select2-selection--single .select2-selection__rendered {
+            line-height: 36px;
+            padding-left: 12px;
+        }
+        #shipmentStatusModal .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 36px;
+        }
+        .select2-container--open { z-index: 2000; }
+    </style>
+@endsection
 @section('content')
     <div class="main_content_iner overly_inner">
         <div class="container-fluid p-0">
@@ -211,7 +230,7 @@
                                         <td data-order="{{ $data->id }}">{{ $data->date ? date('d M Y', strtotime($data->date)) : '-' }}</td>
                                         <td>
                                             @auth
-                                                @if(auth()->user()->user_type == 1)
+                                                @if(auth()->user()->user_type == 1 || $data->status !== 'Delivered')
                                                     <select name="status"
                                                             class="form-select form-select-sm statusSelect sale-status-select"
                                                             data-sale-id="{{ $data->id }}"
@@ -231,7 +250,7 @@
                                                         @endif
                                                     </select>
                                                 @else
-                                                    <span class="sale-tag {{ in_array($data->status, ['Completed', 'Delivered'], true) ? 'sale-tag-done' : ($data->status == 'Shipment' ? 'sale-tag-checker' : 'sale-tag-warn') }}">
+                                                    <span class="sale-tag sale-tag-done">
                                                         {{ $data->status }}
                                                     </span>
                                                 @endif
@@ -533,7 +552,15 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="airway_number">Airway Number</label>
-                            <input type="text" class="form-control" id="airway_number" name="airway_number" required placeholder="Track number">
+                            <select class="form-select" id="airway_number" name="airway_number" required>
+                                <option value="">Search airway number</option>
+                                @foreach(($airways ?? []) as $airwayOption)
+                                    <option value="{{ $airwayOption->airway_number }}">{{ $airwayOption->airway_number }}</option>
+                                @endforeach
+                            </select>
+                            @if(($airways ?? collect())->isEmpty())
+                                <small class="text-muted">No airway numbers yet. <a href="{{ route('airways.create') }}">Add airway</a></small>
+                            @endif
                         </div>
                         <div class="mb-0">
                             <label class="form-label" for="shipment_date">Date</label>
@@ -1140,6 +1167,14 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            if (window.jQuery && jQuery.fn.select2) {
+                jQuery('#airway_number').select2({
+                    placeholder: 'Search airway number',
+                    allowClear: true,
+                    width: '100%',
+                    dropdownParent: jQuery('#shipmentStatusModal'),
+                });
+            }
             const deleteButtons = document.querySelectorAll('.modalDeleteButton');
             const deleteForm = document.getElementById('deleteForm');
 
@@ -1529,7 +1564,16 @@
                         document.getElementById('shipmentSaleId').value = saleId;
                         document.getElementById('shipmentBillNo').value = billNo;
                         document.getElementById('shipmentCustomerName').value = this.getAttribute('data-customer-name') || '';
-                        document.getElementById('airway_number').value = this.getAttribute('data-airway') || '';
+                        const airwaySelect = document.getElementById('airway_number');
+                        const currentAirway = this.getAttribute('data-airway') || '';
+                        if (currentAirway && !Array.from(airwaySelect.options).some(option => option.value === currentAirway)) {
+                            airwaySelect.add(new Option(currentAirway, currentAirway));
+                        }
+                        if (window.jQuery && jQuery.fn.select2) {
+                            jQuery(airwaySelect).val(currentAirway).trigger('change');
+                        } else {
+                            airwaySelect.value = currentAirway;
+                        }
                         const today = new Date();
                         const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
                         document.getElementById('shipment_date').value = this.getAttribute('data-shipment-date') || localDate;
@@ -1570,4 +1614,8 @@
             });
         });
     </script>
+@endsection
+
+@section('js')
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 @endsection

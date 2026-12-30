@@ -14,6 +14,7 @@ use App\Http\Controllers\AssetsController;
 use App\Http\Controllers\BusinessExpenseController;
 use App\Http\Controllers\CashController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\AirwayController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\UserLedgerReportController;
@@ -105,6 +106,7 @@ Route::group(['middleware' => 'auth'], function () {
 
         Route::get('shipments/customer-invoices/{customer}', [ShipmentController::class, 'customerInvoices'])->name('shipments.customerInvoices');
         Route::resource('shipments', ShipmentController::class)->except(['show']);
+        Route::resource('airways', AirwayController::class)->except(['show']);
 
         Route::resource('user', UserController::class);
     });

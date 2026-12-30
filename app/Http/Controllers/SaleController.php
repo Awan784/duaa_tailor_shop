@@ -12,6 +12,7 @@ use App\Models\StockSubCategory;
 use App\Models\Warehouse;
 use App\Models\User;
 use App\Models\SaleWorkOrder;
+use App\Models\Airway;
 use App\Models\Shipment;
 use App\Services\SaleWorkOrderService;
 use Illuminate\Http\Request;
@@ -110,7 +111,9 @@ class SaleController extends Controller
             'workDone' => $totalData->filter(fn ($s) => optional($s->workOrder)->current_stage === 'work_completed')->count(),
         ];
 
-        return view('admin.sales.index', compact('totalData', 'sku', 'airway', 'status', 'workerOptions', 'stats') + [
+        $airways = Airway::orderBy('airway_number')->get();
+
+        return view('admin.sales.index', compact('totalData', 'sku', 'airway', 'status', 'workerOptions', 'stats', 'airways') + [
             'fromDate' => $filters['from_date'] ?? '',
             'toDate' => $filters['to_date'] ?? '',
         ]);
@@ -571,19 +574,26 @@ class SaleController extends Controller
 
     public function SaleStatusChange(Request $request)
     {
-        abort_unless((int) auth()->user()->user_type === User::TYPE_ADMIN, 403);
+        $isAdmin = (int) auth()->user()->user_type === User::TYPE_ADMIN;
+        abort_if(auth()->user()->isWorker(), 403);
 
         $validated = $request->validate([
             'saleId' => ['required', 'integer', 'exists:sales,id'],
-            'status' => ['required', Rule::in(['Inprocessing', 'Completed', 'Shipment', 'Delivered'])],
+            'status' => ['required', Rule::in($isAdmin
+                ? ['Inprocessing', 'Completed', 'Shipment', 'Delivered']
+                : ['Inprocessing', 'Completed', 'Shipment'])],
             'ksa_rate' => ['nullable', 'numeric', 'min:0.0001'],
             'cash_received' => ['nullable', 'numeric', 'min:0'],
             'description' => ['nullable', 'string'],
-            'airway_number' => ['required_if:status,Shipment', 'nullable', 'string', 'max:255'],
+            'airway_number' => ['required_if:status,Shipment', 'nullable', 'string', 'max:255', 'exists:airways,airway_number'],
             'shipment_date' => ['required_if:status,Shipment', 'nullable', 'date'],
         ]);
 
         $sale = Sale::with(['workLogs', 'customer', 'shipments', 'ledger'])->findOrFail($validated['saleId']);
+
+        if (!$isAdmin && $sale->status === 'Delivered') {
+            abort(403, 'Only admin can change a delivered invoice.');
+        }
 
         DB::transaction(function () use ($sale, $validated, $request) {
             if ($request->filled('ksa_rate')) {

@@ -24,7 +24,7 @@
             || request()->is('warehouses*');
           $customerOpen = request()->is('customers*') || request()->is('customer*');
           $salesOpen = request()->is('sales*');
-          $shipmentsOpen = request()->is('shipments*');
+          $shipmentsOpen = request()->is('shipments*') || request()->is('airways*');
           $assetsOpen = request()->is('assets*');
           $businessOpen = request()->is('business-expenses*');
           $cashOpen = request()->is('cash*');
@@ -156,6 +156,16 @@
               <li>
                 <a href="{{ route('shipments.create') }}" class="{{ request()->is('shipments/create') ? 'active' : '' }}">
                   Add Shipment
+                </a>
+              </li>
+              <li>
+                <a href="{{ route('airways.index') }}" class="{{ request()->is('airways') || request()->is('airways/*/edit') ? 'active' : '' }}">
+                  Airways
+                </a>
+              </li>
+              <li>
+                <a href="{{ route('airways.create') }}" class="{{ request()->is('airways/create') ? 'active' : '' }}">
+                  Add Airway
                 </a>
               </li>
             </ul>
