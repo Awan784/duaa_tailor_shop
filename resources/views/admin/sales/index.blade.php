@@ -491,7 +491,7 @@
                     <h5 class="modal-title" id="paymentModalLabel">Complete Invoice</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <form id="paymentForm" action="{{ route('sale.status.change') }}" method="POST">
+                <form id="paymentForm" action="{{ route('sale.status.change') }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     <input type="hidden" name="saleId" id="paymentSaleId">
                     <input type="hidden" name="status" value="Completed">
@@ -515,9 +515,9 @@
                             <label class="form-label">Converted Price</label>
                             <input type="text" class="form-control" id="paymentConvertedTotal" readonly>
                         </div>
-                        <div class="mb-3">
-                            <label for="description" class="form-label">Description</label>
-                            <textarea class="form-control" id="description" name="description" rows="3"></textarea>
+                        <div class="mb-0">
+                            <label for="complete_images" class="form-label">Images <span class="text-muted">(optional)</span></label>
+                            <input type="file" class="form-control" id="complete_images" name="images[]" accept="image/jpeg,image/png,image/jpg,image/gif" multiple>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -1576,7 +1576,7 @@
                     paymentOriginalTotal.value = invoiceTotal.toFixed(2);
                     paymentOriginalTotal.dataset.amount = String(invoiceTotal);
                     paymentKsaRate.value = select.getAttribute('data-ksa-rate') || '';
-                    document.getElementById('description').value = '';
+                    document.getElementById('complete_images').value = '';
                     updateCompleteConvertPreview();
                     if (!paymentKsaRate.value && convertedTotal) {
                         paymentConvertedTotal.value = Number(convertedTotal).toFixed(2) + ' SAR';

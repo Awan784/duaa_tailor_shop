@@ -584,7 +584,8 @@ class SaleController extends Controller
                 : ['Inprocessing', 'Completed', 'Shipment'])],
             'ksa_rate' => ['nullable', 'numeric', 'min:0.0001'],
             'cash_received' => ['nullable', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string'],
+            'images' => ['nullable', 'array'],
+            'images.*' => ['image', 'mimes:jpeg,png,jpg,gif', 'max:4096'],
             'airway_number' => ['required_if:status,Shipment', 'nullable', 'string', 'max:255', 'exists:airways,airway_number'],
             'shipment_date' => ['required_if:status,Shipment', 'nullable', 'date'],
         ]);
@@ -604,8 +605,19 @@ class SaleController extends Controller
                 $sale->converted_total = $sale->convertedInvoiceTotal();
             }
 
-            if ($request->filled('description')) {
-                $sale->description = $validated['description'];
+            if ($validated['status'] === 'Completed' && $request->hasFile('images')) {
+                $existingImages = $sale->images ? json_decode($sale->images, true) : [];
+                if (!is_array($existingImages)) {
+                    $existingImages = [];
+                }
+
+                foreach ($request->file('images') as $file) {
+                    $filename = time().'_'.uniqid().'.'.$file->getClientOriginalExtension();
+                    $file->move(public_path('uploads/images'), $filename);
+                    $existingImages[] = 'uploads/images/'.$filename;
+                }
+
+                $sale->images = json_encode(array_values($existingImages));
             }
 
             $sale->status = $validated['status'];
